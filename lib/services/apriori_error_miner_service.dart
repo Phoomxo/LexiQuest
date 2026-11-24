@@ -28,7 +28,7 @@ class AprioriErrorMinerService {
 
     final totalSessions = errorSessions.length.toDouble();
     final itemCounts = <String, int>{};
-    final pairCounts = <String, int>{};
+    final pairCounts = <(String, String), int>{};
 
     for (final session in errorSessions) {
       final uniqueItems = session.toSet().toList();
@@ -38,10 +38,10 @@ class AprioriErrorMinerService {
 
       for (int i = 0; i < uniqueItems.length; i++) {
         for (int j = i + 1; j < uniqueItems.length; j++) {
-          final pairKey = '${uniqueItems[i]}::${uniqueItems[j]}';
+          final pairKey = (uniqueItems[i], uniqueItems[j]);
           pairCounts[pairKey] = (pairCounts[pairKey] ?? 0) + 1;
 
-          final reversePairKey = '${uniqueItems[j]}::${uniqueItems[i]}';
+          final reversePairKey = (uniqueItems[j], uniqueItems[i]);
           pairCounts[reversePairKey] = (pairCounts[reversePairKey] ?? 0) + 1;
         }
       }
@@ -50,9 +50,7 @@ class AprioriErrorMinerService {
     final rules = <AssociationRule>[];
 
     pairCounts.forEach((pairKey, count) {
-      final parts = pairKey.split('::');
-      final x = parts[0];
-      final y = parts[1];
+      final (x, y) = pairKey;
 
       final support = count / totalSessions;
       final xCount = itemCounts[x] ?? 0;

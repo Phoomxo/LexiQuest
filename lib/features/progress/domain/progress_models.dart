@@ -51,6 +51,13 @@ final class LearningRecommendation {
   final int sampleSize;
 }
 
+typedef SharedMistakeEvidence = ({
+  String firstSpelling,
+  String secondSpelling,
+  int sharedSessions,
+  int examinedSessions,
+});
+
 const Map<String, ({String title, String condition})> achievementV1Metadata = {
   'first_answer': (
     title: 'บันทึกคำตอบครั้งแรก',
@@ -104,7 +111,9 @@ final class ProgressSnapshot {
     required this.skills,
     required this.weaknesses,
     required this.recommendations,
+    this.sharedMistake,
     this.vocabularyWordCount = 0,
+    this.vocabularyByCefr = const {},
     this.nextDueSpelling,
     this.nextDueCategoryName,
     this.recentSessions = const [],
@@ -133,6 +142,7 @@ final class ProgressSnapshot {
   int get streakDays => learningDays?.currentStreakDays ?? _streakDays;
   final int dueReviewCount;
   final int vocabularyWordCount;
+  final Map<String, int> vocabularyByCefr;
   final String? nextDueSpelling;
   final String? nextDueCategoryName;
   final List<SessionHistoryEntry> recentSessions;
@@ -142,6 +152,7 @@ final class ProgressSnapshot {
   final List<SkillEvidence> skills;
   final List<WeaknessEvidence> weaknesses;
   final List<LearningRecommendation> recommendations;
+  final SharedMistakeEvidence? sharedMistake;
   final List<AchievementEvidence> achievements;
   final int algorithmVersion;
   final double? averageResponseTimeMs;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/m3_theme.dart';
 import '../features/progress/domain/progress_models.dart';
+import '../features/progress/domain/weakness_story.dart';
 import '../runtime/app_dependencies.dart';
 import '../features/learning/application/learning_use_cases.dart';
 import '../runtime/field_feature.dart';
@@ -10,6 +11,7 @@ import '../runtime/registries/feature_registry.dart';
 import '../widgets/adaptive_content_pane.dart';
 import 'mastery_dashboard_screen.dart';
 import 'quiz_screen.dart';
+import 'cefr_article_reader_screen.dart';
 import 'srs_flashcards_screen.dart';
 import '../navigation/app_routes.dart';
 
@@ -187,9 +189,30 @@ class _WeaknessBody extends StatelessWidget {
   final bool Function() isCurrent;
   final VoidCallback onReturn;
 
+  Future<void> _practice(
+    BuildContext context,
+    Iterable<WeaknessEvidence> words,
+  ) async {
+    if (!isCurrent()) return;
+    await AppNavigator.pushPage<void>(
+      context,
+      AppPage<void>(
+        name: 'learning/weakness-practice',
+        builder: (_) => QuizScreen(
+          wordIds: words.map((item) => item.wordId).toList(growable: false),
+          learning: learning,
+          featureRegistry: features,
+          expectedOwnerId: expectedOwnerId,
+        ),
+      ),
+    );
+    onReturn();
+  }
+
   @override
   Widget build(BuildContext context) {
     final practiceWords = progress.weaknesses.take(20).toList(growable: false);
+    final canShorten = practiceWords.length > 5;
     final capabilities =
         AppDependenciesScope.maybeOf(context)?.features ??
         const BuildFeatureRegistry.fieldDefaults();
@@ -201,6 +224,10 @@ class _WeaknessBody extends StatelessWidget {
     final canReview =
         features.isVisible(FieldFeature.srs) &&
         capabilities.isVisible(Feature.srs);
+    final canRead =
+        features.isVisible(FieldFeature.reading) &&
+        capabilities.isVisible(Feature.reading);
+    final story = canRead ? WeaknessStory.fromEvidence(practiceWords) : null;
     return Column(
       children: [
         Padding(
@@ -210,6 +237,14 @@ class _WeaknessBody extends StatelessWidget {
             '${progress.sampleSize} คำตอบที่บันทึกไว้',
           ),
         ),
+        if (progress.sharedMistake case final pair?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              'เคยตอบ ${pair.firstSpelling} และ ${pair.secondSpelling} ผิดในรอบเดียวกัน '
+              '${pair.sharedSessions} จาก ${pair.examinedSessions} รอบล่าสุด',
+            ),
+          ),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -230,6 +265,26 @@ class _WeaknessBody extends StatelessWidget {
             },
           ),
         ),
+        if (story != null)
+          TextButton.icon(
+            onPressed: () {
+              if (!isCurrent()) return;
+              AppNavigator.pushPage<void>(
+                context,
+                AppPage<void>(
+                  name: 'learning/weakness/reading',
+                  builder: (_) => CefrArticleReaderScreen(
+                    title: 'เรื่องสั้นที่สถานี',
+                    content: story,
+                    cefrLevel: 'A2',
+                    returnLabel: 'กลับไปฝึกจุดอ่อน',
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.menu_book_outlined),
+            label: const Text('อ่านเรื่องสั้นจากคำที่ตอบผิด'),
+          ),
         SafeArea(
           minimum: const EdgeInsets.all(16),
           child: Column(
@@ -238,26 +293,18 @@ class _WeaknessBody extends StatelessWidget {
             children: [
               if (canQuiz)
                 FilledButton.icon(
-                  onPressed: () async {
-                    if (!isCurrent()) return;
-                    await AppNavigator.pushPage<void>(
-                      context,
-                      AppPage<void>(
-                        name: 'learning/weakness-practice',
-                        builder: (_) => QuizScreen(
-                          wordIds: practiceWords
-                              .map((item) => item.wordId)
-                              .toList(),
-                          learning: learning,
-                          featureRegistry: features,
-                          expectedOwnerId: expectedOwnerId,
-                        ),
-                      ),
-                    );
-                    onReturn();
-                  },
+                  onPressed: () => _practice(context, practiceWords.take(5)),
                   icon: const Icon(Icons.healing_outlined),
-                  label: Text('ฝึกคำที่ผิด (${practiceWords.length})'),
+                  label: Text(
+                    canShorten
+                        ? 'ฝึกด่วน (5 ข้อ)'
+                        : 'ฝึกคำที่ผิด (${practiceWords.length})',
+                  ),
+                ),
+              if (canQuiz && canShorten)
+                TextButton(
+                  onPressed: () => _practice(context, practiceWords),
+                  child: Text('ฝึกคำที่ผิด (${practiceWords.length})'),
                 ),
               if (canQuiz && canReview) const SizedBox(height: 8),
               if (canReview)

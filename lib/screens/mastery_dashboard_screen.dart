@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'focus_planner_panel.dart';
 
 import '../config/m3_theme.dart';
+import '../features/motivation/domain/focus_models.dart';
 import '../features/progress/domain/progress_models.dart';
 import '../features/motivation/domain/streak_policy.dart';
 import '../features/quest/domain/quest_models.dart';
@@ -75,8 +76,8 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
       _historyOwnerEpoch++;
       unawaited(_historyOwnerWrites?.cancel());
       _historyOwnerWrites = dependencies?.watchLocalOwnerWrites()?.listen(
-        (_) => _historyOwnerEpoch++,
-        onError: (Object _) => _historyOwnerEpoch++,
+        (_) => _onOwnerWrite(),
+        onError: (Object _) => _onOwnerWrite(),
       );
     }
     if (_claimRequest != null &&
@@ -126,6 +127,11 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
     setState(() {
       _load = next;
     });
+  }
+
+  void _onOwnerWrite() {
+    _historyOwnerEpoch++;
+    _refresh();
   }
 
   @override
@@ -689,6 +695,7 @@ class _DashboardBody extends StatelessWidget {
             title: Text(switch (entry.activityType) {
               'quiz' => 'เลือกความหมาย',
               'srsReview' => 'ทบทวนด้วยบัตรคำ',
+              'dueMatching' => 'จับคู่คำที่ถึงเวลาทบทวน',
               'weaknessPractice' => 'ฝึกคำที่ผิด',
               'sourcePractice' => 'ฝึกจากเนื้อหา',
               'associativeReading' => 'อ่านและนึกคำ',
@@ -712,8 +719,169 @@ class _DashboardBody extends StatelessWidget {
                 : Text('${entry.summary.score}%'),
             onTap: openingSessionId == null ? () => onOpenSession(entry) : null,
           ),
+        if (showMotivation) _ActivityRings(progress: progress),
         _sampleChartButton(context),
       ],
+    );
+  }
+}
+
+class _ActivityRings extends StatefulWidget {
+  const _ActivityRings({required this.progress});
+
+  final ProgressSnapshot progress;
+
+  @override
+  State<_ActivityRings> createState() => _ActivityRingsState();
+}
+
+class _ActivityRingsState extends State<_ActivityRings> {
+  AppDependencies? _scope;
+  ProgressSnapshot? _loadedProgress;
+  Future<FocusWeek>? _focusWeek;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reload();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ActivityRings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _reload();
+  }
+
+  void _reload() {
+    final scope = AppDependenciesScope.maybeOf(context);
+    final progress = widget.progress;
+    if (identical(_scope, scope) && identical(_loadedProgress, progress)) {
+      return;
+    }
+    _scope = scope;
+    _loadedProgress = progress;
+    _focusWeek = null;
+    final ownerId = progress.ownerId;
+    final monday = progress.learningDays?.days.firstOrNull?.day;
+    final focus = scope?.focus;
+    if (ownerId != null && monday != null && focus != null) {
+      _focusWeek = focus.week(expectedOwnerId: ownerId, civilMonday: monday);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = widget.progress;
+    final colors = Theme.of(context).colorScheme;
+    final week = progress.learningDays;
+    final streak = week?.status == StreakFoldStatus.ready
+        ? week!.currentStreakDays
+        : null;
+    final accuracy = progress.accuracy;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: FutureBuilder<FocusWeek>(
+          key: ObjectKey(_focusWeek),
+          future: _focusWeek,
+          builder: (context, snapshot) {
+            final focus = snapshot.data;
+            final focusTarget = focus?.sessions
+                .where((session) => session.state == FocusState.completed)
+                .fold(0, (target, session) => target + session.targetMs);
+            final metrics = [
+              (
+                label: 'สัดส่วนคำตอบถูก',
+                detail: accuracy == null
+                    ? 'ยังไม่มีคำตอบ'
+                    : '${progress.correctCount} จาก ${progress.sampleSize} คำตอบ',
+                ratio: accuracy ?? 0.0,
+                color: colors.primary,
+              ),
+              (
+                label: 'เวลาโฟกัสในสัปดาห์นี้',
+                detail: focus == null
+                    ? (snapshot.connectionState == ConnectionState.waiting
+                          ? 'กำลังอ่านเวลาเรียน'
+                          : 'ไม่มีข้อมูลเวลาโฟกัส')
+                    : '${focus.completedActiveMs ~/ 60000} จาก ${(focusTarget ?? 0) ~/ 60000} นาทีตามรอบที่จบ',
+                ratio: focus == null || focusTarget == null || focusTarget == 0
+                    ? 0.0
+                    : focus.completedActiveMs / focusTarget,
+                color: colors.secondary,
+              ),
+              (
+                label: 'สถิติวันต่อเนื่อง',
+                detail: streak == null
+                    ? 'ยังไม่มีข้อมูลวันเรียน'
+                    : '$streak วันต่อเนื่อง',
+                ratio: (streak ?? 0) / DateTime.daysPerWeek,
+                color: colors.tertiary,
+              ),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'กิจกรรมการเรียน',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                Center(
+                  child: ExcludeSemantics(
+                    child: SizedBox.square(
+                      dimension: 128,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          for (final (index, metric) in metrics.indexed)
+                            SizedBox.square(
+                              dimension: 128.0 - index * 26,
+                              child: CircularProgressIndicator(
+                                value: metric.ratio.clamp(0.0, 1.0).toDouble(),
+                                strokeWidth: 8,
+                                strokeCap: StrokeCap.round,
+                                color: metric.color,
+                                backgroundColor: colors.surfaceContainerHighest,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final metric in metrics)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('${metric.label} ${metric.detail}'),
+                  ),
+                if (progress.vocabularyByCefr.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('จำนวนคำในคลังตามระดับ CEFR'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      for (final level in const [
+                        'A1',
+                        'A2',
+                        'B1',
+                        'B2',
+                        'C1',
+                        'C2',
+                      ])
+                        if (progress.vocabularyByCefr[level] case final count?)
+                          Text('$level $count คำ'),
+                    ],
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

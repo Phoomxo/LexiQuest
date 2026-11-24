@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../data/local/app_database.dart';
+import '../../../services/apriori_error_miner_service.dart';
 import '../../learning/domain/learning_models.dart';
 import '../../learning/domain/quiz_round.dart';
 import '../../learning/domain/srs_recall_snapshot.dart';
@@ -86,15 +87,27 @@ final class DriftProgressQueries {
             readsFrom: {database.learningSessions, database.archivedV25Records},
           )
           .getSingle();
-      final wordCount = database.vocabularyWords.id.count();
-      final wordRow =
-          await (database.selectOnly(database.vocabularyWords)
-                ..addColumns([wordCount])
+      final words = database.vocabularyWords;
+      final wordCount = words.id.count();
+      final level = words.cefrLevel.trim().upper();
+      final wordGroups =
+          await (database.selectOnly(words)
+                ..addColumns([level, wordCount])
                 ..where(
-                  database.vocabularyWords.ownerId.equals(ownerId) &
-                      database.vocabularyWords.isDeleted.equals(false),
-                ))
-              .getSingle();
+                  words.ownerId.equals(ownerId) & words.isDeleted.equals(false),
+                )
+                ..groupBy([level]))
+              .get();
+      final vocabularyByCefr = <String, int>{};
+      var vocabularyWordCount = 0;
+      for (final group in wordGroups) {
+        final count = group.read(wordCount) ?? 0;
+        vocabularyWordCount += count;
+        if (group.read(level) case final String band
+            when const {'A1', 'A2', 'B1', 'B2', 'C1', 'C2'}.contains(band)) {
+          vocabularyByCefr[band] = count;
+        }
+      }
       final dueWords = await database
           .customSelect(
             '''
@@ -185,7 +198,8 @@ final class DriftProgressQueries {
         completedSessions: completedRow.read<int>('n'),
         learningDays: learningDays,
         dueReviewCount: dueWords.length,
-        vocabularyWordCount: wordRow.read(wordCount) ?? 0,
+        vocabularyWordCount: vocabularyWordCount,
+        vocabularyByCefr: Map.unmodifiable(vocabularyByCefr),
         nextDueSpelling: dueWords.firstOrNull?.read<String>('spelling'),
         nextDueCategoryName: dueWords.firstOrNull?.readNullable<String>(
           'category_name',
@@ -196,6 +210,7 @@ final class DriftProgressQueries {
         gameLevel: (totalXp ~/ 20) + 1,
         skills: _skills(attempts),
         weaknesses: weaknesses,
+        sharedMistake: _sharedMistake(attempts, weaknesses),
         recommendations: weaknesses
             .take(5)
             .map(
@@ -233,6 +248,37 @@ final class DriftProgressQueries {
               ),
       );
     });
+  }
+
+  SharedMistakeEvidence? _sharedMistake(
+    List<AnswerAttempt> attempts,
+    List<WeaknessEvidence> weaknesses,
+  ) {
+    final spellings = {
+      for (final word in weaknesses.take(20)) word.wordId: word.spelling,
+    };
+    if (spellings.length < 2) return null;
+    final recent = <String, Set<String>>{};
+    for (final attempt in attempts.reversed) {
+      recent.putIfAbsent(attempt.sessionId, () => {});
+      if (recent.length == 40) break;
+    }
+    if (recent.length < 3) return null;
+    for (final attempt in attempts) {
+      if (!attempt.isCorrect && spellings.containsKey(attempt.wordId)) {
+        recent[attempt.sessionId]?.add(attempt.wordId);
+      }
+    }
+    final rule = AprioriErrorMinerService.mineRules(
+      errorSessions: recent.values.map((words) => words.toList()).toList(),
+    ).where((rule) => (rule.support * recent.length).round() >= 2).firstOrNull;
+    if (rule == null) return null;
+    return (
+      firstSpelling: spellings[rule.antecedentWord]!,
+      secondSpelling: spellings[rule.consequentWord]!,
+      sharedSessions: (rule.support * recent.length).round(),
+      examinedSessions: recent.length,
+    );
   }
 
   Future<List<SessionHistoryEntry>> _loadRecentSessions(String ownerId) async {

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/features/progress/domain/progress_models.dart';
 import 'package:vocab_learning_app/runtime/field_feature.dart';
 import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
+import 'package:vocab_learning_app/screens/cefr_article_reader_screen.dart';
 import 'package:vocab_learning_app/screens/weakness_clinic_screen.dart';
 import 'package:vocab_learning_app/screens/quiz_screen.dart';
 
@@ -73,6 +74,54 @@ void main() {
       tester.widget<QuizScreen>(find.byType(QuizScreen)).wordIds,
       ranked.take(20).map((item) => item.wordId).toList(),
     );
+  });
+
+  testWidgets('a supported weakness opens a three-sentence offline story', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WeaknessClinicScreen(
+          loader: () async => const ProgressSnapshot(
+            sampleSize: 3,
+            correctCount: 1,
+            wrongCount: 2,
+            accuracy: 1 / 3,
+            totalXp: 1,
+            completedSessions: 1,
+            dueReviewCount: 0,
+            masteredWordCount: 0,
+            achievementCount: 0,
+            gameLevel: 1,
+            skills: [],
+            weaknesses: [
+              WeaknessEvidence(
+                wordId: 'platform-travel',
+                spelling: 'platform',
+                meaning: 'ชานชาลา',
+                sampleSize: 3,
+                incorrectCount: 2,
+                errorRate: 2 / 3,
+                dueAtUtc: null,
+              ),
+            ],
+            recommendations: [],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('อ่านเรื่องสั้นจากคำที่ตอบผิด').hitTestable());
+    await tester.pumpAndSettle();
+    final reader = tester.widget<CefrArticleReaderScreen>(
+      find.byType(CefrArticleReaderScreen),
+    );
+    expect(reader.content.split('\n'), hasLength(3));
+    expect(reader.content, contains('which platform to use'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('ฝึกจุดอ่อน'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
