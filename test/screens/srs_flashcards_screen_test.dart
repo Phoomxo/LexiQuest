@@ -250,6 +250,63 @@ class FakeVoiceProvider implements VoiceProvider {
 }
 
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      '320dp flashcard ratings are accessible and persist Hard at text scale $scale',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 568);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await _withF33(tester, (fixture) async {
+          await _openF33(tester, fixture, textScale: scale);
+          await tester.ensureVisible(find.text('ดูคำแปล'));
+          await tester.tap(find.text('ดูคำแปล'));
+          await tester.pumpAndSettle();
+          final buttons = [
+            for (final rating in ['again', 'hard', 'good', 'easy'])
+              find.byKey(ValueKey('recall-rating-$rating')),
+          ];
+          final rects = buttons.map(tester.getRect).toList();
+          for (final rect in rects) {
+            expect(rect.width, greaterThanOrEqualTo(48));
+            expect(rect.height, greaterThanOrEqualTo(48));
+            expect(rect.left, greaterThanOrEqualTo(0));
+            if (scale == 1) expect(rect.right, lessThanOrEqualTo(320));
+          }
+          if (scale == 1) {
+            expect(rects.map((rect) => rect.top).toSet(), hasLength(1));
+            for (final button in buttons) {
+              expect(button.hitTestable(), findsOneWidget);
+            }
+          } else {
+            await tester.ensureVisible(buttons.last);
+            await tester.pumpAndSettle();
+            expect(buttons.last.hitTestable(), findsOneWidget);
+            expect(rects.last.center.dy, rects.first.center.dy);
+          }
+          await tester.ensureVisible(buttons[1]);
+          await tester.tap(buttons[1]);
+          await _pumpUntil(tester, find.text('บันทึกแล้ว'));
+          expect(tester.takeException(), isNull);
+          final attempt = (await tester.runAsync(
+            () => fixture.db.select(fixture.db.answerAttempts).getSingle(),
+          ))!;
+          expect(attempt.providerProvenance, 'learner:self-rating:v2:hard');
+          final state = (await tester.runAsync(
+            () => (fixture.db.select(
+              fixture.db.srsStates,
+            )..where((row) => row.wordId.equals(attempt.wordId))).getSingle(),
+          ))!;
+          expect(
+            state.dueAtUtcMs - attempt.occurredAtUtcMs,
+            const Duration(hours: 28, minutes: 48).inMilliseconds,
+          );
+        });
+      },
+    );
+  }
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {

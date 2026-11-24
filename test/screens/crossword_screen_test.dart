@@ -5,13 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/config/m3_theme.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
+import 'package:vocab_learning_app/features/learning/application/learning_use_cases.dart';
+import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
+import 'package:vocab_learning_app/features/learning/domain/arcade_result.dart';
 import 'package:vocab_learning_app/features/vocabulary/application/vocabulary_use_cases.dart';
 import 'package:vocab_learning_app/features/vocabulary/data/drift_vocabulary_repository.dart';
 import 'package:vocab_learning_app/screens/crossword_screen.dart';
+import 'package:vocab_learning_app/runtime/app_build_info.dart';
 
 void main() {
   testWidgets(
-    'plays with the system text field at 200% and saves a solved word',
+    'shows the board above the clue at 320×640 and plays with Gboard at 200%',
     (tester) async {
       final impacts = <MethodCall>[];
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -27,7 +31,7 @@ void main() {
       );
       tester.view
         ..devicePixelRatio = 1
-        ..physicalSize = const Size(390, 844);
+        ..physicalSize = const Size(320, 640);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
@@ -48,6 +52,20 @@ void main() {
         vocabulary: DriftVocabularyRepository(database),
         generateId: nextId,
         nowUtc: now,
+      );
+      var loseAcknowledgement = true;
+      final learning = LearningUseCases(
+        owners: owners,
+        repository: DriftLearningRepository(database),
+        generateId: nextId,
+        nowUtc: now,
+        buildInfo: const AppBuildInfo(version: 'test', buildId: 'test'),
+        onLocalMutation: () {
+          if (loseAcknowledgement) {
+            loseAcknowledgement = false;
+            throw StateError('Synthetic failure after completion commit');
+          }
+        },
       );
 
       try {
@@ -77,12 +95,28 @@ void main() {
             ),
             home: CrosswordScreen(
               vocabulary: vocabulary,
+              learning: learning,
               expectedOwnerId: category.ownerId,
             ),
           ),
         );
         final firstRowSecondCell = find.byKey(
           const ValueKey('crossword-cell-1'),
+        );
+        await _waitFor(tester, firstRowSecondCell);
+        final grid = tester.getRect(
+          find.byKey(const ValueKey('crossword-grid')),
+        );
+        final clue = tester.getRect(
+          find.byKey(const ValueKey('crossword-current-clue')),
+        );
+        expect(grid.top, greaterThanOrEqualTo(0));
+        expect(grid.bottom, lessThan(640));
+        expect(grid.bottom, lessThan(clue.top));
+        expect(firstRowSecondCell.hitTestable(), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('crossword-letter-input')),
+          findsNothing,
         );
         await _tap(tester, firstRowSecondCell);
         final theme = Theme.of(tester.element(firstRowSecondCell));
@@ -135,7 +169,52 @@ void main() {
         await tester.enterText(input, 't');
         await tester.pump();
         expect(impacts, hasLength(4));
+        expect(
+          await tester.runAsync(
+            () => learning.latestArcadeResult(
+              expectedOwnerId: category.ownerId,
+              game: ArcadeGame.crossword,
+            ),
+          ),
+          isNull,
+        );
         await _tap(tester, find.text('ตรวจตัวอักษร'));
+        await _waitFor(tester, find.text('ลองบันทึกผลอีกครั้ง'));
+        final committedBeforeRetry = await tester.runAsync(
+          () => learning.latestArcadeResult(
+            expectedOwnerId: category.ownerId,
+            game: ArcadeGame.crossword,
+          ),
+        );
+        expect(committedBeforeRetry, isNotNull);
+        await _tap(tester, find.text('ลองบันทึกผลอีกครั้ง'));
+        await _waitFor(
+          tester,
+          find.text('ไขปริศนาครบทุกคำแล้ว · บันทึกผลแล้ว'),
+        );
+        final latest = await tester.runAsync(
+          () => learning.latestArcadeResult(
+            expectedOwnerId: category.ownerId,
+            game: ArcadeGame.crossword,
+          ),
+        );
+        expect(latest?.solved, 1);
+        expect(latest?.total, 1);
+        expect(latest, committedBeforeRetry);
+        final rows = (await tester.runAsync(
+          () => (database.select(
+            database.learningSessions,
+          )..where((row) => row.activityType.equals('arcadeCrossword'))).get(),
+        ))!;
+        expect(rows, hasLength(1));
+        expect(rows.single.ownerId, category.ownerId);
+        expect(rows.single.state, 'completed');
+        expect(rows.single.score, isNull);
+        final check = find.ancestor(
+          of: find.text('ตรวจตัวอักษร'),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        );
+        expect(tester.widget<FilledButton>(check).onPressed, isNull);
         await _tap(tester, find.text('เก็บคำ TRAIN'));
         await _tap(tester, find.text('ชุดการเดินทาง'));
         await _waitFor(tester, find.text('เก็บคำในคลังแล้ว'));
@@ -167,9 +246,22 @@ void main() {
             home: CrosswordScreen(
               key: const ValueKey('crossing-round'),
               vocabulary: vocabulary,
+              learning: learning,
               expectedOwnerId: category.ownerId,
             ),
           ),
+        );
+        await _waitFor(
+          tester,
+          find.byKey(const ValueKey('crossword-history-score')),
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('crossword-history-score')),
+              )
+              .data,
+          'ไขได้ 1 จาก 1 คำ',
         );
         await _tap(tester, find.widgetWithText(ChoiceChip, 'แนวตั้ง'));
         expect(
@@ -189,6 +281,7 @@ void main() {
           MaterialApp(
             home: CrosswordScreen(
               vocabulary: vocabulary,
+              learning: learning,
               expectedOwnerId: 'different-synthetic-owner',
             ),
           ),
@@ -199,6 +292,10 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('crossword-letter-input')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('crossword-history-score')),
           findsNothing,
         );
         expect(tester.takeException(), isNull);

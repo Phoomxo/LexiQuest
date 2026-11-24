@@ -3,6 +3,7 @@ import '../../../runtime/app_build_info.dart';
 import '../../events/application/event_v1_to_v2_adapter.dart';
 import '../../rewards/application/shadow_reward_orchestrator.dart';
 import '../domain/learning_models.dart';
+import '../domain/arcade_result.dart';
 import '../domain/learning_repository.dart';
 import '../domain/cloze_prompt_policy.dart';
 import '../domain/quiz_prompt_policy.dart';
@@ -53,6 +54,46 @@ final class LearningUseCases {
   final EventV1ToV2Adapter? eventAdapter;
 
   bool get supportsDurableQuiz => repository is DurableQuizRepository;
+
+  bool get supportsArcadeResults => repository is ArcadeResultRepository;
+
+  ArcadeResultRepository get _arcade {
+    final source = repository;
+    if (source case final ArcadeResultRepository arcade) return arcade;
+    throw StateError('Local arcade history unavailable');
+  }
+
+  Future<ArcadeResult?> latestArcadeResult({
+    required String expectedOwnerId,
+    required ArcadeGame game,
+  }) async {
+    final ownerId = await _reviewOwner(expectedOwnerId);
+    return _arcade.readLatestArcadeResult(ownerId: ownerId, game: game);
+  }
+
+  Future<ArcadeResult> completeArcade({
+    required String expectedOwnerId,
+    required ArcadeGame game,
+    required String attemptId,
+    required int solved,
+    required int total,
+  }) async {
+    final ownerId = await _reviewOwner(expectedOwnerId);
+    final saved = await _arcade.saveArcadeResult(
+      ownerId: ownerId,
+      result: (
+        game: game,
+        attemptId: attemptId,
+        solved: solved,
+        total: total,
+        completedAtUtc: _now(),
+      ),
+      appVersion: buildInfo.version,
+      buildId: buildInfo.buildId,
+    );
+    onLocalMutation?.call();
+    return saved;
+  }
 
   bool get supportsReviewLadder => repository is ReviewLadderRepository;
 

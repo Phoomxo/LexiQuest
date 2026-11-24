@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart' as db;
 
@@ -10,6 +12,7 @@ import 'drift_associative_learning_adapter.dart';
 import 'drift_learning_projection_rebuilder.dart';
 import '../application/learning_layer_adapter.dart' show AssociationRecord;
 import '../domain/learning_evidence_contract.dart';
+import '../domain/arcade_result.dart';
 import '../domain/learning_models.dart';
 import '../domain/learning_repository.dart';
 import '../domain/quiz_round.dart';
@@ -20,6 +23,8 @@ import '../domain/srs_policy.dart';
 import '../domain/srs_recall_snapshot.dart';
 import '../domain/answer_motivation_evidence.dart';
 
+part 'drift_arcade_results.dart';
+
 typedef AnswerCalendarCapture =
     LearningCalendarWindow Function(
       DateTime occurredAtUtc,
@@ -29,6 +34,7 @@ typedef AnswerCalendarCapture =
     });
 
 final class DriftLearningRepository
+    with _DriftArcadeResults
     implements
         DurableQuizRepository,
         DurableSourceReadingRepository,
@@ -101,6 +107,10 @@ final class DriftLearningRepository
 
   @override
   Future<void> startSession(LearningSessionDraft session) async {
+    if (ArcadeGame.owns(session.activityType) ||
+        session.id.startsWith('arcade:')) {
+      throw ArgumentError('Arcade practice has a dedicated completion command');
+    }
     if (session.activityType == _reviewLadderActivity) {
       throw ArgumentError('Review ladder requires a reviewed word pair');
     }
@@ -1623,6 +1633,9 @@ final class DriftLearningRepository
               ))
               .getSingleOrNull();
       if (row == null) throw StateError('learning session not found');
+      if (ArcadeGame.owns(row.activityType)) {
+        throw StateError('Arcade practice cannot be scored as a quiz');
+      }
       if (row.legacyEvidenceDisposition != null) {
         throw StateError('Historical learning session is read-only');
       }

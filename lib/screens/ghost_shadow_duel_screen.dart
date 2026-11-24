@@ -380,79 +380,84 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      _DuelPanel(
+                        key: const ValueKey('ghost-live-panel'),
+                        accent: M3Theme.primary,
+                        icon: Icons.person,
+                        title: 'คุณในรอบนี้',
+                        time: _DuelClock(clock: _stopwatch),
                         children: [
-                          Expanded(
-                            child: Card(
-                              color: M3Theme.primary.withValues(alpha: 0.08),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  children: [
-                                    const Icon(
-                                      Icons.person,
-                                      color: M3Theme.primary,
-                                    ),
-                                    const Text('คุณในรอบนี้'),
-                                    _DuelClock(clock: _stopwatch),
-                                    Text('$_playerHp HP'),
-                                  ],
-                                ),
-                              ),
+                          if (question != null)
+                            Text(
+                              question.word.meaning,
+                              key: const ValueKey<String>('ghost-prompt'),
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
-                          ),
-                          Expanded(
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  children: [
-                                    const Icon(
-                                      Icons.history,
-                                      color: M3Theme.mastery,
-                                    ),
-                                    Text(data.opponent.name),
-                                    const SizedBox(height: 8),
-                                    LinearProgressIndicator(
-                                      value: _ghostHp / data.opponent.maxHp,
-                                      semanticsLabel:
-                                          'พลังของสถิติเดิม $_ghostHp จาก ${data.opponent.maxHp}',
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      data.progress.averageResponseTimeMs ==
-                                              null
-                                          ? 'ยังไม่มีเวลาเฉลี่ย'
-                                          : '${data.snapshot.avgResponseTimeMs.round()} ms',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          Text(
+                            'รอบ ${(_index + 1).clamp(1, data.session.questions.length)} จาก ${data.session.questions.length}',
                           ),
                         ],
                       ),
-                      Text(
-                        'คำนวณจาก ${data.progress.sampleSize} คำตอบ · ความแม่นยำ ${((data.progress.accuracy ?? 0) * 100).round()}%',
-                      ),
-                      const SizedBox(height: 12),
-                      Text('พลังผู้เรียน $_playerHp · พลังสถิติเดิม $_ghostHp'),
-                      const SizedBox(height: 16),
-                      if (question != null) ...[
-                        Text(
-                          question.word.meaning,
-                          key: const ValueKey<String>('ghost-prompt'),
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          textAlign: TextAlign.center,
+                      Center(
+                        child: Container(
+                          key: const ValueKey('ghost-versus'),
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: M3Theme.ink,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Text(
+                            'VS',
+                            semanticsLabel: 'เทียบกับ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                      ),
+                      _DuelPanel(
+                        key: const ValueKey('ghost-history-panel'),
+                        accent: M3Theme.muted,
+                        icon: Icons.history,
+                        title: data.opponent.name,
+                        time: Text(
+                          data.progress.averageResponseTimeMs == null
+                              ? 'ยังไม่มีเวลาเฉลี่ย'
+                              : '${data.snapshot.avgResponseTimeMs.round()} ms',
+                          semanticsLabel:
+                              data.progress.averageResponseTimeMs == null
+                              ? null
+                              : 'เวลาเฉลี่ยจากประวัติ ${data.snapshot.avgResponseTimeMs.round()} มิลลิวินาที',
+                        ),
+                        children: [
+                          LinearProgressIndicator(
+                            value: _ghostHp / data.opponent.maxHp,
+                            semanticsLabel:
+                                'พลังของสถิติเดิม $_ghostHp จาก ${data.opponent.maxHp}',
+                          ),
+                          Text(
+                            'คำนวณจาก ${data.progress.sampleSize} คำตอบ · ความแม่นยำ ${((data.progress.accuracy ?? 0) * 100).round()}%',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('พลังผู้เรียน $_playerHp · พลังสถิติเดิม $_ghostHp'),
+                      const SizedBox(height: 12),
+                      if (question != null) ...[
                         TextField(
                           controller: _answer,
                           enabled: !_saving && _pendingAnswer == null,
+                          autocorrect: false,
+                          enableSuggestions: false,
                           textInputAction: TextInputAction.done,
                           decoration: const InputDecoration(
                             labelText: 'พิมพ์คำศัพท์ภาษาอังกฤษ',
+                            border: OutlineInputBorder(),
                           ),
                           onSubmitted: (_) => _submit(data),
                         ),
@@ -544,6 +549,76 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
   }
 }
 
+class _DuelPanel extends StatelessWidget {
+  const _DuelPanel({
+    super.key,
+    required this.accent,
+    required this.icon,
+    required this.title,
+    required this.time,
+    required this.children,
+  });
+
+  final Color accent;
+  final IconData icon;
+  final String title;
+  final Widget time;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: M3Theme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: accent),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 22, color: accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(color: accent),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: time,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            for (final child in children) ...[const SizedBox(height: 6), child],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DuelClock extends StatefulWidget {
   const _DuelClock({required this.clock});
   final Stopwatch clock;
@@ -583,10 +658,14 @@ class _DuelClockState extends State<_DuelClock> {
   }
 
   @override
-  Widget build(BuildContext context) => Text(
-    '${widget.clock.elapsedMilliseconds} ms',
-    style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-  );
+  Widget build(BuildContext context) {
+    final elapsed = widget.clock.elapsedMilliseconds;
+    return Text(
+      '$elapsed ms',
+      semanticsLabel: 'เวลาตอบรอบนี้ $elapsed มิลลิวินาที',
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+    );
+  }
 }
 
 final class _DuelData {

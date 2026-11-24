@@ -704,15 +704,47 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
 
   Widget _buildCard(BuildContext context) {
     final word = _currentQuestion.word;
+    final typography = Theme.of(context).textTheme;
+    final cardHeight = (MediaQuery.sizeOf(context).height * 0.44)
+        .clamp(180.0, 400.0)
+        .toDouble();
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${_currentIndex + 1}/${_session!.questions.length}',
-              style: Theme.of(context).textTheme.labelLarge,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: M3Theme.surface,
+                border: Border.all(color: M3Theme.border),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _isSourcePractice
+                            ? 'ชุดคำจากเนื้อหา'
+                            : 'คิวทบทวนบัตรคำ',
+                        style: typography.titleSmall,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_currentIndex + 1}/${_session!.questions.length}',
+                      style: typography.labelLarge?.copyWith(
+                        color: M3Theme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             GestureDetector(
@@ -728,10 +760,15 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                       ..rotateY(angle),
                     alignment: Alignment.center,
                     child: Card(
+                      margin: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        side: const BorderSide(color: M3Theme.border),
+                      ),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 280),
+                        constraints: BoxConstraints(minHeight: cardHeight),
                         child: Padding(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(16),
                           child: front
                               ? _front(context, word)
                               : Transform(
@@ -787,57 +824,84 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                 const SizedBox(height: 12),
                 _companion(context, word),
               ],
-            ] else if (!_saving && _isFlipped)
+            ] else if (!_saving && _isFlipped) ...[
+              Text('ประเมินระดับความจำ', style: typography.titleSmall),
+              const SizedBox(height: 8),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final minWidth = MediaQuery.textScalerOf(context).scale(80);
-                  final columns = constraints.maxWidth >= minWidth * 4 + 24
-                      ? 4
-                      : constraints.maxWidth >= minWidth * 2 + 8
-                      ? 2
-                      : 1;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final rating in RecallRating.values)
-                        SizedBox(
-                          width:
-                              (constraints.maxWidth - (columns - 1) * 8) /
-                              columns,
-                          child: OutlinedButton(
-                            onPressed:
-                                _submittedRating != null &&
-                                    rating != _submittedRating
-                                ? null
-                                : () => _rateItem(rating),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: rating.color,
-                              backgroundColor: rating.color.withValues(
-                                alpha: 0.06,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 8,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(rating.label),
-                                Text(
-                                  rating.caption,
-                                  textAlign: TextAlign.center,
+                  final minWidth = MediaQuery.textScalerOf(context).scale(62);
+                  const spacing = 6.0;
+                  final width = max(
+                    minWidth,
+                    (constraints.maxWidth - spacing * 3) / 4,
+                  );
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: IntrinsicHeight(child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: spacing,
+                      children: [
+                        for (final rating in RecallRating.values)
+                          SizedBox(
+                            width: width,
+                            child: OutlinedButton(
+                              key: ValueKey('recall-rating-${rating.name}'),
+                              onPressed:
+                                  _submittedRating != null &&
+                                      rating != _submittedRating
+                                  ? null
+                                  : () => _rateItem(rating),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: rating.color,
+                                minimumSize: const Size(48, 64),
+                                side: BorderSide(
+                                  color: rating.color.withValues(alpha: 0.65),
                                 ),
-                                Text(rating.intervalLabel),
-                              ],
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                backgroundColor: rating.color.withValues(
+                                  alpha: 0.10,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 6,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    rating.label,
+                                    style: typography.labelMedium?.copyWith(
+                                      color: rating.color,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    rating.caption,
+                                    textAlign: TextAlign.center,
+                                    style: typography.labelSmall?.copyWith(
+                                      color: rating.color,
+                                    ),
+                                  ),
+                                  Text(
+                                    rating.intervalLabel,
+                                    textAlign: TextAlign.center,
+                                    style: typography.labelMedium?.copyWith(
+                                      color: rating.color,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    )),
                   );
                 },
-              )
-            else if (!_saving)
+              ),
+            ] else if (!_saving)
               TextButton(
                 onPressed: _flipCard,
                 style: TextButton.styleFrom(
@@ -855,28 +919,63 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(word.spelling, style: Theme.of(context).textTheme.headlineLarge),
-        const SizedBox(height: 16),
-        IconButton(
-          onPressed: _playAudio,
-          icon: const Icon(Icons.volume_up_outlined),
-          iconSize: 40,
-          tooltip: 'ฟังเสียง',
+        _audioButton(),
+        const SizedBox(height: 12),
+        Text(
+          word.spelling,
+          textAlign: TextAlign.center,
+          style: Theme.of(
+            context,
+          ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
         ),
       ],
     );
   }
 
+  Widget _audioButton() => IconButton.filledTonal(
+    onPressed: _playAudio,
+    icon: const Icon(Icons.volume_up_outlined),
+    tooltip: 'ฟังเสียง',
+    style: IconButton.styleFrom(
+      foregroundColor: M3Theme.primary,
+      backgroundColor: M3Theme.primary.withValues(alpha: .08),
+      minimumSize: const Size.square(48),
+    ),
+  );
+
   Widget _back(BuildContext context, QuizWord word) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(word.spelling, style: Theme.of(context).textTheme.headlineSmall),
+        _audioButton(),
         const SizedBox(height: 12),
-        Text(word.meaning, style: Theme.of(context).textTheme.headlineMedium),
+        Text(
+          word.spelling,
+          textAlign: TextAlign.center,
+          style: Theme.of(
+            context,
+          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
         if (word.partOfSpeech.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(word.partOfSpeech, textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text(
+            word.partOfSpeech,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: M3Theme.muted),
+          ),
+        ],
+        if (word.meaning.isNotEmpty) ...[
+          const Divider(height: 24),
+          Text(
+            word.meaning,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: M3Theme.primary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ],
       ],
     );

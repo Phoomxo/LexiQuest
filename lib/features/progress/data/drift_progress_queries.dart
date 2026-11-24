@@ -564,7 +564,8 @@ final class DriftProgressQueries {
       )''';
 
   static const _hasScoredHistory =
-      "(s.activity_type <> 'reviewLadder' OR s.score IS NOT NULL)";
+      "(s.activity_type NOT IN ('arcadeBossSpelling','arcadeCrossword') AND "
+      "(s.activity_type <> 'reviewLadder' OR s.score IS NOT NULL))";
 
   static const _eligibleAttempt = '''
       (a.legacy_evidence_disposition IS NULL OR a.legacy_evidence_disposition = 'base-v25')

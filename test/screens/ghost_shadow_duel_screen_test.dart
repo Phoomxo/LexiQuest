@@ -54,6 +54,52 @@ void main() {
       await fixture.db.close();
     });
 
+    testWidgets(
+      '320x640 stacks live and historical times with a reachable answer',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await _open(tester, fixture);
+        final live = find.byKey(const ValueKey('ghost-live-panel'));
+        final history = find.byKey(const ValueKey('ghost-history-panel'));
+        final divider = tester.getRect(
+          find.byKey(const ValueKey('ghost-versus')),
+        );
+        final liveRect = tester.getRect(live);
+        final historyRect = tester.getRect(history);
+        expect(liveRect.width, 288);
+        expect(historyRect.left, liveRect.left);
+        expect(historyRect.right, liveRect.right);
+        expect(divider.top, greaterThanOrEqualTo(liveRect.bottom));
+        expect(historyRect.top, greaterThanOrEqualTo(divider.bottom));
+        expect(
+          find.descendant(of: history, matching: find.text('90000 ms')),
+          findsOneWidget,
+        );
+        final timer = find.descendant(
+          of: live,
+          matching: find.textContaining(RegExp(r'^\d+ ms$')),
+        );
+        final initial = tester.widget<Text>(timer).data;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 120)),
+        );
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(tester.widget<Text>(timer).data, isNot(initial));
+        final submit = find.widgetWithText(FilledButton, 'ตอบ');
+        expect(submit.hitTestable(), findsOneWidget);
+        expect(tester.getSize(submit).height, greaterThanOrEqualTo(48));
+        await tester.enterText(find.byType(TextField), 'apple');
+        await tester.tap(submit);
+        await _waitFor(tester, () => fixture.repository.answerCompleted);
+        expect(fixture.repository.commands.single.isCorrect, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
     for (final afterCommit in [false, true]) {
       testWidgets(
         'answer retry preserves full evidence afterCommit=$afterCommit',
@@ -584,8 +630,26 @@ void main() {
             ),
           ),
         );
-        await _until(tester, find.textContaining('Shadow Self'));
-        await tester.scrollUntilVisible(find.byType(TextField), 150);
+        await _until(tester, find.byKey(const ValueKey('ghost-live-panel')));
+        final duelScroll = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final historical = find.textContaining('Shadow Self');
+        await tester.scrollUntilVisible(
+          historical,
+          100,
+          scrollable: duelScroll,
+        );
+        await tester.pumpAndSettle();
+        expect(historical.hitTestable(), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byType(TextField),
+          150,
+          scrollable: duelScroll,
+        );
         await tester.enterText(find.byType(TextField), 'apple');
         await _tap(tester, 'ตอบ');
         await _until(tester, find.text('ลองบันทึกคำตอบอีกครั้ง'));
@@ -594,7 +658,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(ListView), const Offset(0, 1000));
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('จบรอบและบันทึกผล'), 100);
+        await tester.scrollUntilVisible(
+          find.text('จบรอบและบันทึกผล'),
+          100,
+          scrollable: duelScroll,
+        );
         await _tap(tester, 'จบรอบและบันทึกผล');
         await _until(tester, find.text('ลองบันทึกผลรอบอีกครั้ง'));
         await _tap(tester, 'ลองบันทึกผลรอบอีกครั้ง');
