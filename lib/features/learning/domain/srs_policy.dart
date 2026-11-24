@@ -1,6 +1,34 @@
 import 'dart:math' as math;
 
 import 'learning_models.dart';
+import 'srs_recall_snapshot.dart';
+
+SrsSnapshot scheduleRatedRecall({
+  required RecallRating rating,
+  required SrsSnapshot? previous,
+  required DateTime nowUtc,
+}) {
+  final delay = rating.interval;
+  final difficultyChange = switch (rating) {
+    RecallRating.again => 0.12,
+    RecallRating.hard => 0.03,
+    RecallRating.good => -0.03,
+    RecallRating.easy => -0.06,
+  };
+  return SrsSnapshot(
+    intervalDays: delay.inDays,
+    repetitions: rating.isCorrect ? (previous?.repetitions ?? 0) + 1 : 0,
+    lapses: (previous?.lapses ?? 0) + (rating.isCorrect ? 0 : 1),
+    stability: delay.inMinutes / Duration.minutesPerDay,
+    difficulty: ((previous?.difficulty ?? 0.3) + difficultyChange).clamp(
+      0.1,
+      1.0,
+    ),
+    lastReviewAtUtc: nowUtc,
+    dueAtUtc: nowUtc.add(delay),
+    algorithmVersion: 2,
+  );
+}
 
 abstract interface class SrsPolicy {
   SrsSnapshot review({

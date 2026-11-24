@@ -12,6 +12,26 @@ import 'package:vocab_learning_app/features/progress/data/drift_progress_queries
 import 'package:vocab_learning_app/features/progress/domain/progress_models.dart';
 
 void main() {
+  test(
+    'database health reports actual application tables and integrity',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final queries = DriftProgressQueries(database);
+      final before = await queries.readDatabaseHealth();
+      expect(before.version, 27);
+      expect(before.integrityOk, isTrue);
+      expect(before.tableCount, database.allTables.length);
+      expect(before.tableCount, 39);
+      await database.customStatement(
+        'CREATE TABLE synthetic_health_probe (id INTEGER)',
+      );
+      expect(
+        (await queries.readDatabaseHealth()).tableCount,
+        before.tableCount + 1,
+      );
+    },
+  );
   test('history excludes a missed word in a tombstoned set', () async {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);

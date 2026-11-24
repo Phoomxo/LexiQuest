@@ -24,6 +24,26 @@ final class DriftProgressQueries {
   final DriftQuestProgressReader? questReader;
   final bool Function()? questVisible;
 
+  Future<LocalDatabaseHealth>
+  readDatabaseHealth() => database.transaction(() async {
+    final schema = await database
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    final tables = await database
+        .customSelect(
+          "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) <> 'sqlite_'",
+        )
+        .getSingle();
+    final checks = await database.customSelect('PRAGMA integrity_check').get();
+    return (
+      version: schema.read<int>('user_version'),
+      tableCount: tables.read<int>('n'),
+      integrityOk:
+          checks.length == 1 &&
+          checks.single.read<String>('integrity_check') == 'ok',
+    );
+  });
+
   Future<ProgressSnapshot> load({
     required String ownerId,
     required DateTime nowUtc,

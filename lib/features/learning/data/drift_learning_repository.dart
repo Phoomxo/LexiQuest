@@ -239,7 +239,7 @@ final class DriftLearningRepository
           ? await _readRound(session)
           : null;
       final admission = command.quiz;
-      if (command.srsRecallSnapshot != null &&
+      if ((command.srsRecallSnapshot != null || command.recallRating != null) &&
           (round != null ||
               (session.activityType != 'srsReview' &&
                   session.activityType != 'sourcePractice'))) {
@@ -302,7 +302,7 @@ final class DriftLearningRepository
               responseTimeMs: Value(command.responseTimeMs),
               attemptNumber: command.attemptNumber,
               occurredAtUtcMs: command.occurredAtUtc.millisecondsSinceEpoch,
-              providerProvenance: Value(command.providerProvenance),
+              providerProvenance: Value(command.evidenceProvenance),
               calendarEvidence: Value(calendarEvidence),
               questIntent: Value(questIntent),
               answerEvidenceJson: Value(answerEvidence),
@@ -898,8 +898,6 @@ final class DriftLearningRepository
                 sessions.state.equals('completed') &
                 sessions.endedAtUtcMs.isNotNull() &
                 sessions.legacyEvidenceDisposition.isNull() &
-                words.normalizedSpelling.equals('station') &
-                words.normalizedMeaning.equals('สถานี') &
                 words.isDeleted.equals(false) &
                 categories.isDeleted.equals(false),
           )
@@ -912,8 +910,9 @@ final class DriftLearningRepository
 
   Future<ReviewLadderPair?> _reviewLadderPair(
     String ownerId,
-    TypedResult row,
-  ) async {
+    TypedResult row, {
+    String? contrastId,
+  }) async {
     final attempt = row.readTable(database.answerAttempts);
     final target = row.readTable(database.vocabularyWords);
     final category = row.readTable(database.vocabularyCategories);
@@ -930,30 +929,18 @@ final class DriftLearningRepository
     final candidates = await listQuizWords(
       ownerId: ownerId,
       categoryId: category.id,
-      normalizedSpellings: ['station', 'platform'],
-      normalizedMeanings: ['สถานี', 'ชานชาลา'],
-      limit: 3,
+      wordIds: contrastId == null ? null : [target.id, contrastId],
+      limit: null,
     );
-    if (candidates.length != 2) return null;
-    final station = candidates
+    final reviewed = candidates
         .where((word) => word.id == target.id)
-        .firstOrNull;
-    final platform = candidates
-        .where((word) => word.id != target.id)
-        .firstOrNull;
-    if (station == null ||
-        platform == null ||
-        station.spelling.trim().toLowerCase() != 'station' ||
-        station.meaning.trim() != 'สถานี' ||
-        station.partOfSpeech.trim().toLowerCase() != 'noun' ||
-        platform.spelling.trim().toLowerCase() != 'platform' ||
-        platform.meaning.trim() != 'ชานชาลา' ||
-        platform.partOfSpeech.trim().toLowerCase() != 'noun') {
-      return null;
-    }
+        .singleOrNull;
+    if (reviewed == null) return null;
+    final contrast = ReviewLadderPair.closestContrast(reviewed, candidates);
+    if (contrast == null) return null;
     return ReviewLadderPair(
-      target: station,
-      contrast: platform,
+      target: reviewed,
+      contrast: contrast,
       categoryName: category.name,
       reviewAttemptId: attempt.id,
     );
@@ -969,7 +956,11 @@ final class DriftLearningRepository
     );
     final current = rows.isEmpty
         ? null
-        : await _reviewLadderPair(ownerId, rows.single);
+        : await _reviewLadderPair(
+            ownerId,
+            rows.single,
+            contrastId: expected.contrast.id,
+          );
     if (current == null || !current.sameAs(expected)) {
       throw QuizVocabularyChanged();
     }
@@ -1814,7 +1805,7 @@ final class DriftLearningRepository
         row.responseTimeMs == command.responseTimeMs &&
         row.attemptNumber == command.attemptNumber &&
         row.occurredAtUtcMs == command.occurredAtUtc.millisecondsSinceEpoch &&
-        row.providerProvenance == command.providerProvenance;
+        row.providerProvenance == command.evidenceProvenance;
   }
 
   bool _sameReadingEvent(db.ReadingEvent row, ReadingProgressCommand command) {
@@ -1837,6 +1828,16 @@ final class DriftLearningRepository
   }
 
   void _validateAnswer(RecordAnswerCommand command) {
+    final rating = RecallRating.fromProvenance(
+      command.evidenceProvenance,
+      promptMode: command.promptMode,
+      isCorrect: command.isCorrect,
+    );
+    if (rating != command.recallRating ||
+        (rating != null &&
+            (command.quiz != null || command.providerProvenance != null))) {
+      throw ArgumentError('Flashcard rating conflicts with answer provenance');
+    }
     if (command.srsRecallSnapshot != null &&
         (command.promptMode != 'srsRecall' || command.quiz != null)) {
       throw ArgumentError('SRS recall snapshot requires a flashcard rating');

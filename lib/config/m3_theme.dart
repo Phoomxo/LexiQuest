@@ -45,6 +45,25 @@ class M3Theme {
   /// Light Theme Data for Material 3
   static ThemeData get lightTheme => lightThemeFor();
 
+  /// Canonical practice palette. Keep the user's settings on other routes.
+  static final ThemeData porcelainTheme = _buildPorcelainTheme();
+
+  static ThemeData _buildPorcelainTheme() {
+    final base = lightTheme;
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        surface: background,
+        secondaryContainer: const Color(0xFFD8F3EE),
+        onSecondaryContainer: const Color(0xFF084F49),
+      ),
+    );
+  }
+
+  static Widget porcelainPage(WidgetBuilder builder) => Theme(
+    data: porcelainTheme,
+    child: Builder(builder: builder),
+  );
+
   static ThemeData lightThemeFor({String? themeId, String? wallpaperId}) {
     final selectedPrimary = themeId == 'theme_ocean' ? oceanLight : primary;
     final selectedBackground = wallpaperId == 'wallpaper_focus'

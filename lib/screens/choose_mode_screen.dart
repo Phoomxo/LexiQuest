@@ -18,6 +18,7 @@ import 'fill_in_the_blanks_screen.dart';
 import 'listening_practice_menu_screen.dart';
 import 'mastery_dashboard_screen.dart';
 import 'quiz_screen.dart';
+import 'sentence_scramble_screen.dart';
 import 'select_category_for_quiz.dart';
 import '../navigation/app_routes.dart';
 import 'srs_flashcards_screen.dart';
@@ -110,7 +111,9 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final canReview = _features.isVisible(FieldFeature.srs);
     final canReading = _features.isVisible(FieldFeature.reading);
     final width = MediaQuery.sizeOf(context).width;
@@ -385,6 +388,7 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
           for (final (kind, title) in [
             (QuizPromptKind.clozeChoice, 'เติมคำในประโยคแบบเลือก'),
             (QuizPromptKind.clozeTyped, 'เติมคำในประโยคแบบพิมพ์'),
+            (QuizPromptKind.sentenceScramble, 'เรียงประโยค'),
           ])
             _LearningTile(
               icon: Icons.edit_note_outlined,
@@ -520,7 +524,9 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
           !identical(learning, _learning)) {
         return;
       }
-      if ((kind == QuizPromptKind.meaningChoice || kind.isCloze) &&
+      if ((kind == QuizPromptKind.meaningChoice ||
+              kind.isCloze ||
+              kind == QuizPromptKind.sentenceScramble) &&
           scope != null &&
           vocabulary != null &&
           learning.supportsDurableQuiz) {
@@ -546,10 +552,22 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                       !_features.isVisible(FieldFeature.quiz)) {
                     return;
                   }
-                  if (kind.isCloze && !_wordPracticeVisible) return;
+                  if (kind != QuizPromptKind.meaningChoice &&
+                      !_wordPracticeVisible) {
+                    return;
+                  }
                   await _push(
                     selectorContext,
-                    kind.isCloze
+                    kind == QuizPromptKind.sentenceScramble
+                        ? SentenceScrambleScreen.fromCategory(
+                            categoryId: category.id,
+                            categoryName: category.name,
+                            expectedOwnerId: owner.id,
+                            learning: learning,
+                            featureRegistry: _features,
+                            returnLabel: 'กลับไปเลือกชุดคำ',
+                          )
+                        : kind.isCloze
                         ? FillInTheBlanksScreen(
                             kind: kind,
                             categoryId: category.id,

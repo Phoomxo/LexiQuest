@@ -15,6 +15,9 @@ final class ProgressUseCases {
   final DriftProgressQueries queries;
   final ProgressUtcNow nowUtc;
 
+  Future<LocalDatabaseHealth> readDatabaseHealth() =>
+      queries.readDatabaseHealth();
+
   Future<ProgressSnapshot> load() async {
     final owner = await owners.getOrCreateActiveOwner();
     final now = nowUtc();

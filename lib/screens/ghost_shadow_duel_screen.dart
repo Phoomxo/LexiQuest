@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../config/m3_theme.dart';
 
 import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
@@ -179,6 +182,7 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
       occurredAtUtc: DateTime.now().toUtc(),
       providerProvenance: 'local:ghost-duel:v1',
     );
+    _stopwatch.stop();
     final responseMs = command.responseTimeMs!;
     final correct = command.isCorrect;
     setState(() => _saving = true);
@@ -228,9 +232,11 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
             _ghostHp == 0 ||
             _playerHp == 0 ||
             _index >= data.session.questions.length;
-        _stopwatch
-          ..reset()
-          ..start();
+        if (!_finished) {
+          _stopwatch
+            ..reset()
+            ..start();
+        }
       });
     } catch (_) {
       if (await _ownerCurrent() && mounted) {
@@ -328,7 +334,9 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final features =
         widget.featureRegistry ??
         AppDependenciesScope.maybeOf(context)?.fieldFeatures;
@@ -372,27 +380,61 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              Text(data.opponent.name),
-                              const SizedBox(height: 8),
-                              LinearProgressIndicator(
-                                value: _ghostHp / data.opponent.maxHp,
-                                semanticsLabel:
-                                    'พลังของสถิติเดิม $_ghostHp จาก ${data.opponent.maxHp}',
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Card(
+                              color: M3Theme.primary.withValues(alpha: 0.08),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  children: [
+                                    const Icon(
+                                      Icons.person,
+                                      color: M3Theme.primary,
+                                    ),
+                                    const Text('คุณในรอบนี้'),
+                                    _DuelClock(clock: _stopwatch),
+                                    Text('$_playerHp HP'),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'คำนวณจาก ${data.progress.sampleSize} คำตอบ · '
-                                'ความแม่นยำ ${((data.progress.accuracy ?? 0) * 100).round()}% · '
-                                'เวลาเฉลี่ย ${data.snapshot.avgResponseTimeMs.round()} มิลลิวินาที',
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
+                          Expanded(
+                            child: Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  children: [
+                                    const Icon(
+                                      Icons.history,
+                                      color: M3Theme.mastery,
+                                    ),
+                                    Text(data.opponent.name),
+                                    const SizedBox(height: 8),
+                                    LinearProgressIndicator(
+                                      value: _ghostHp / data.opponent.maxHp,
+                                      semanticsLabel:
+                                          'พลังของสถิติเดิม $_ghostHp จาก ${data.opponent.maxHp}',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      data.progress.averageResponseTimeMs ==
+                                              null
+                                          ? 'ยังไม่มีเวลาเฉลี่ย'
+                                          : '${data.snapshot.avgResponseTimeMs.round()} ms',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'คำนวณจาก ${data.progress.sampleSize} คำตอบ · ความแม่นยำ ${((data.progress.accuracy ?? 0) * 100).round()}%',
                       ),
                       const SizedBox(height: 12),
                       Text('พลังผู้เรียน $_playerHp · พลังสถิติเดิม $_ghostHp'),
@@ -500,6 +542,51 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
       ),
     );
   }
+}
+
+class _DuelClock extends StatefulWidget {
+  const _DuelClock({required this.clock});
+  final Stopwatch clock;
+
+  @override
+  State<_DuelClock> createState() => _DuelClockState();
+}
+
+class _DuelClockState extends State<_DuelClock> {
+  Timer? _tick;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(_DuelClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    _tick?.cancel();
+    if (widget.clock.isRunning && TickerMode.valuesOf(context).enabled) {
+      _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '${widget.clock.elapsedMilliseconds} ms',
+    style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+  );
 }
 
 final class _DuelData {

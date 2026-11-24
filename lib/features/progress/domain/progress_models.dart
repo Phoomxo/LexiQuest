@@ -192,3 +192,5 @@ final class SessionHistoryEntry {
   final List<OriginalQuizAnswer>? originalAnswers;
   final List<OriginalSrsRecallAnswer>? originalRecallAnswers;
 }
+
+typedef LocalDatabaseHealth = ({int version, int tableCount, bool integrityOk});

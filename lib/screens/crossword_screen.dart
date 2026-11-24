@@ -24,6 +24,149 @@ class CrosswordScreen extends StatefulWidget {
 }
 
 class _CrosswordScreenState extends State<CrosswordScreen> {
+  AppDependencies? _scope;
+  VocabularyUseCases? _vocabulary;
+  String? _ownerId;
+  StreamSubscription<String?>? _ownerChanges;
+  Future<CrosswordPuzzle?>? _load;
+  bool _invalid = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(CrosswordScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _bind();
+  }
+
+  void _bind() {
+    final scope = AppDependenciesScope.maybeOf(context);
+    final vocabulary = widget.vocabulary ?? scope?.vocabulary;
+    final ownerId = widget.expectedOwnerId;
+    if (_load != null &&
+        identical(scope, _scope) &&
+        identical(vocabulary, _vocabulary) &&
+        ownerId == _ownerId) {
+      return;
+    }
+    _ownerChanges?.cancel();
+    _scope = scope;
+    _vocabulary = vocabulary;
+    _ownerId = ownerId;
+    _invalid = false;
+    void invalidate() {
+      if (mounted && identical(scope, _scope) && ownerId == _ownerId) {
+        setState(() => _invalid = true);
+      }
+    }
+
+    _ownerChanges = scope?.watchActiveOwnerId()?.listen((active) {
+      if (active != ownerId) invalidate();
+    }, onError: (Object _) => invalidate());
+    _load = vocabulary == null || ownerId == null
+        ? Future.value(null)
+        : _loadLibrary(vocabulary, ownerId);
+  }
+
+  Future<CrosswordPuzzle?> _loadLibrary(
+    VocabularyUseCases vocabulary,
+    String ownerId,
+  ) async {
+    final categories = await vocabulary
+        .watchCategories(expectedOwnerId: ownerId)
+        .first;
+    final words = <CrosswordWord>[];
+    for (final category in categories) {
+      if (!mounted ||
+          _invalid ||
+          !identical(vocabulary, _vocabulary) ||
+          ownerId != _ownerId) {
+        return null;
+      }
+      if (category.ownerId != ownerId || category.isDeleted) continue;
+      final rows = await vocabulary
+          .watchWords(category.id, expectedOwnerId: ownerId)
+          .first;
+      for (final word in rows) {
+        if (word.ownerId == ownerId && !word.isDeleted) {
+          words.add((
+            spelling: word.spelling,
+            meaning: word.meaning,
+            partOfSpeech: word.partOfSpeech,
+          ));
+        }
+      }
+    }
+    if ((await vocabulary.owners.getOrCreateActiveOwner()).id != ownerId) {
+      throw StateError('Crossword owner changed');
+    }
+    return CrosswordPuzzle.generate(words);
+  }
+
+  @override
+  void dispose() {
+    _ownerChanges?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) => FutureBuilder<CrosswordPuzzle?>(
+    future: _load,
+    builder: (context, snapshot) {
+      if (!_invalid &&
+          snapshot.connectionState == ConnectionState.done &&
+          snapshot.data != null) {
+        return _CrosswordGame(
+          key: ObjectKey(snapshot.data),
+          puzzle: snapshot.data!,
+          vocabulary: _vocabulary!,
+          expectedOwnerId: _ownerId!,
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(title: const Text('ปริศนาอักษรไขว้')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: _invalid
+                ? const Text('บัญชีเปลี่ยนแล้ว กรุณาเปิดเกมใหม่')
+                : snapshot.hasError
+                ? const Text('อ่านคลังคำศัพท์ไม่สำเร็จ กรุณาเปิดเกมใหม่')
+                : snapshot.connectionState != ConnectionState.done
+                ? const CircularProgressIndicator()
+                : const Text(
+                    'เพิ่มคำภาษาอังกฤษ 2–8 ตัวอักษรพร้อมความหมายลงในคลังเพื่อเริ่มเกม',
+                    textAlign: TextAlign.center,
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _CrosswordGame extends StatefulWidget {
+  const _CrosswordGame({
+    super.key,
+    required this.puzzle,
+    required this.vocabulary,
+    required this.expectedOwnerId,
+  });
+  final CrosswordPuzzle puzzle;
+  final VocabularyUseCases vocabulary;
+  final String expectedOwnerId;
+
+  @override
+  State<_CrosswordGame> createState() => _CrosswordGameState();
+}
+
+class _CrosswordGameState extends State<_CrosswordGame> {
   static final _englishLetters = FilteringTextInputFormatter.allow(
     RegExp('[a-zA-Z]'),
   );
@@ -32,7 +175,7 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
     return filtered.text.isEmpty && after.text.isNotEmpty ? before : filtered;
   });
 
-  final _puzzle = CrosswordPuzzle();
+  CrosswordPuzzle get _puzzle => widget.puzzle;
   final _contentScroll = ScrollController();
   final _letterInput = TextEditingController();
   final _letterFocus = FocusNode();
@@ -99,7 +242,7 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
     _letterFocus.unfocus();
     setState(() {
       _puzzle.check();
-      final remaining = CrosswordPuzzle.travel.length - _puzzle.solved.length;
+      final remaining = _puzzle.clues.length - _puzzle.solved.length;
       _feedback = remaining == 0
           ? 'ไขปริศนาครบทุกคำแล้ว'
           : 'เหลืออีก $remaining คำ แตะช่องเพื่อเติมหรือแก้ตัวอักษร';
@@ -108,12 +251,10 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
 
   Future<void> _saveWord(CrosswordClue word) async {
     final scope = AppDependenciesScope.maybeOf(context);
-    final vocabulary = widget.vocabulary ?? scope?.vocabulary;
+    final vocabulary = widget.vocabulary;
     final ownerId = widget.expectedOwnerId;
     if (_openingLibrary ||
         !_puzzle.isSolved(word) ||
-        vocabulary == null ||
-        ownerId == null ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
@@ -156,7 +297,7 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
                     categoryId: category.id,
                     spelling: word.answer.toLowerCase(),
                     meaning: word.meaning,
-                    partOfSpeech: 'noun',
+                    partOfSpeech: word.partOfSpeech,
                   ),
                   expectedOwnerId: ownerId,
                 );
@@ -208,11 +349,6 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canSave =
-        widget.expectedOwnerId != null &&
-        (widget.vocabulary ??
-                AppDependenciesScope.maybeOf(context)?.vocabulary) !=
-            null;
     final clue = _puzzle.activeClue;
     final suggestions = _puzzle.suggestions;
     final styles = Theme.of(context).textTheme;
@@ -230,7 +366,7 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
             padding: const EdgeInsets.all(16),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
             children: [
-              Text('การเดินทาง 5 × 5', style: styles.titleLarge),
+              Text('คลังคำศัพท์ของฉัน 8 × 8', style: styles.titleLarge),
               const SizedBox(height: 8),
               Text(
                 '${clue.label}  ${clue.answer.length} ตัวอักษร',
@@ -299,10 +435,33 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'ไขได้ ${_puzzle.solved.length} จาก ${CrosswordPuzzle.travel.length} คำ',
+                'ไขได้ ${_puzzle.solved.length} จาก ${_puzzle.clues.length} คำ',
                 style: styles.titleMedium,
               ),
-              for (final word in CrosswordPuzzle.travel)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final step in [1, CrosswordPuzzle.size])
+                    ChoiceChip(
+                      label: Text(step == 1 ? 'แนวนอน' : 'แนวตั้ง'),
+                      selected: clue.step == step,
+                      onSelected:
+                          !_puzzle.clues.any((word) => word.step == step)
+                          ? null
+                          : (_) => setState(() {
+                              _puzzle.selectClue(
+                                _puzzle.clues.firstWhere(
+                                  (word) => word.step == step,
+                                ),
+                              );
+                              _loadActiveLetter();
+                            }),
+                    ),
+                ],
+              ),
+              for (final word in _puzzle.clues.where(
+                (word) => word.step == clue.step,
+              ))
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   selected: word == clue,
@@ -319,13 +478,12 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
                   ),
                   onTap: () => _select(() => _puzzle.selectClue(word)),
                 ),
-              if (canSave)
-                for (final word in _puzzle.solved)
-                  OutlinedButton.icon(
-                    onPressed: _openingLibrary ? null : () => _saveWord(word),
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: Text('เก็บคำ ${word.answer}'),
-                  ),
+              for (final word in _puzzle.solved)
+                OutlinedButton.icon(
+                  onPressed: _openingLibrary ? null : () => _saveWord(word),
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: Text('เก็บคำ ${word.answer}'),
+                ),
               if (_libraryMessage case final message?)
                 Semantics(liveRegion: true, child: Text(message)),
             ],
@@ -365,7 +523,7 @@ class _CrosswordGrid extends StatelessWidget {
             if (puzzle.cluesAt(cell).isEmpty) {
               return DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest,
+                  color: M3Theme.ink,
                   borderRadius: BorderRadius.circular(8),
                 ),
               );
@@ -414,6 +572,19 @@ class _CrosswordGrid extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
+                      if (puzzle.clues
+                              .where((word) => word.start == cell)
+                              .firstOrNull
+                          case final first?)
+                        PositionedDirectional(
+                          start: 2,
+                          top: 0,
+                          child: Text(
+                            first.label.split(' ').first,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(fontSize: 9),
+                          ),
+                        ),
                       if (letter != null)
                         Text(
                           letter,

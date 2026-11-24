@@ -31,6 +31,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('พลังคู่ต่อสู้ 65'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      .65,
+    );
+    expect(find.text('Vocab Golem'), findsOneWidget);
     expect(find.text('คำที่ 2 จาก 3'), findsOneWidget);
     expect(find.text('ผ่านแล้ว 1 จาก 3 คำ'), findsOneWidget);
   });

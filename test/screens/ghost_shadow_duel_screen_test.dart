@@ -66,6 +66,8 @@ void main() {
             find.byType(LinearProgressIndicator),
           );
           expect(ghostHealth.semanticsLabel, 'พลังของสถิติเดิม 100 จาก 100');
+          expect(find.text('คุณในรอบนี้'), findsOneWidget);
+          expect(find.textContaining(RegExp(r'^\d+ ms$')), findsWidgets);
           await tester.enterText(find.byType(TextField), 'apple');
           await tester.tap(find.text('ตอบ'));
           await _until(tester, find.text('ลองบันทึกคำตอบอีกครั้ง'));

@@ -7,6 +7,7 @@ import 'focus_planner_panel.dart';
 import '../config/m3_theme.dart';
 import '../features/motivation/domain/focus_models.dart';
 import '../features/progress/domain/progress_models.dart';
+import '../features/progress/application/progress_use_cases.dart';
 import '../features/motivation/domain/streak_policy.dart';
 import '../features/quest/domain/quest_models.dart';
 import '../features/quest/domain/quest_progress_models.dart';
@@ -421,7 +422,9 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final features = _features;
     return Scaffold(
       appBar: AppBar(
@@ -477,7 +480,18 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
                       progress.quests == null) {
                     return _DashboardMessage(
                       'ยังไม่มีคำตอบที่บันทึกไว้\nคำนวณจาก 0 คำตอบ',
-                      extra: _sampleChartButton(context),
+                      extra: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _sampleChartButton(context),
+                          if (AppDependenciesScope.maybeOf(context)?.progress
+                              case final source?)
+                            _DatabaseHealthCard(
+                              key: ObjectKey(source),
+                              source: source,
+                            ),
+                        ],
+                      ),
                     );
                   }
                   return _DashboardBody(
@@ -683,6 +697,8 @@ class _DashboardBody extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 24),
+        if (AppDependenciesScope.maybeOf(context)?.progress case final source?)
+          _DatabaseHealthCard(key: ObjectKey(source), source: source),
         Text('ประวัติการฝึก', style: Theme.of(context).textTheme.titleLarge),
         if (progress.recentSessions.isEmpty)
           const Padding(
@@ -1210,6 +1226,55 @@ Widget _sampleChartButton(BuildContext context) => TextButton(
   child: const Text('ดูตัวอย่างกราฟ'),
 );
 
+class _DatabaseHealthCard extends StatefulWidget {
+  const _DatabaseHealthCard({super.key, required this.source});
+  final ProgressUseCases source;
+
+  @override
+  State<_DatabaseHealthCard> createState() => _DatabaseHealthCardState();
+}
+
+class _DatabaseHealthCardState extends State<_DatabaseHealthCard> {
+  late Future<LocalDatabaseHealth> _check = widget.source.readDatabaseHealth();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<LocalDatabaseHealth>(
+    future: _check,
+    builder: (context, snapshot) {
+      final complete = snapshot.connectionState == ConnectionState.done;
+      final health = snapshot.data;
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.storage),
+          title: Text(
+            complete && health != null
+                ? 'SQLite v${health.version} · ${health.tableCount} ตาราง'
+                : 'สุขภาพฐานข้อมูล SQLite',
+          ),
+          subtitle: Text(
+            !complete
+                ? 'กำลังตรวจสอบฐานข้อมูล'
+                : health == null
+                ? 'ตรวจสอบฐานข้อมูลไม่สำเร็จ'
+                : health.integrityOk
+                ? 'Integrity Check ผ่าน 100%'
+                : 'พบข้อผิดพลาดด้านความสมบูรณ์ของข้อมูล',
+          ),
+          trailing: IconButton(
+            tooltip: 'ตรวจสอบฐานข้อมูลอีกครั้ง',
+            onPressed: complete
+                ? () => setState(() {
+                    _check = widget.source.readDatabaseHealth();
+                  })
+                : null,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _DashboardMessage extends StatelessWidget {
   const _DashboardMessage(this.message, {this.onRetry, this.extra});
 
@@ -1220,7 +1285,7 @@ class _DashboardMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

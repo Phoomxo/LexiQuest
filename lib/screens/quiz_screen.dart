@@ -18,6 +18,7 @@ import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
 import '../runtime/field_feature_registry.dart';
 import '../widgets/adaptive_content_pane.dart';
+import '../widgets/astra_feedback_sheet.dart';
 import '../voice/voice_models.dart';
 import 'score_screen.dart';
 import 'scramble_tiles.dart';
@@ -756,7 +757,9 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final usesAdaptiveTitle =
         _title.runes.length > 18 ||
         MediaQuery.textScalerOf(context).scale(1) >= 2;
@@ -814,7 +817,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                     if (snapshot.connectionState == ConnectionState.done &&
                         _availableQuestions != null &&
                         !snapshot.hasData) {
-                      return _buildRoundSetup(_availableQuestions!);
+                      return _buildRoundSetup(context, _availableQuestions!);
                     }
                     if (!snapshot.hasData) {
                       return const Center(
@@ -849,7 +852,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                       );
                     }
                     if (!_hasChoiceContrast(session)) {
-                      return _buildOneChoiceFallback();
+                      return _buildOneChoiceFallback(context);
                     }
                     if (_session == null) {
                       _session = session;
@@ -873,7 +876,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                             : () => _advanceDurable(QuizStep.resume),
                       );
                     }
-                    return _buildQuestion(session);
+                    return _buildQuestion(context, session);
                   },
                 ),
         ),
@@ -893,7 +896,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       ? 'แบบทดสอบจากเนื้อหานี้'
       : 'ฝึกคำที่ผิด';
 
-  Widget _buildRoundSetup(int available) {
+  Widget _buildRoundSetup(BuildContext context, int available) {
     final count = _questionCount ?? (available == 0 ? 1 : available);
     final generation = _generation;
     return SafeArea(
@@ -985,7 +988,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildOneChoiceFallback() {
+  Widget _buildOneChoiceFallback(BuildContext context) {
     final canAdd =
         _features.isVisible(FieldFeature.vocabulary) &&
         _dependencies?.vocabulary != null;
@@ -1037,7 +1040,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildQuestion(QuizSession session) {
+  Widget _buildQuestion(BuildContext context, QuizSession session) {
     final question = session.questions[_index];
     final isCloze = question.kind.isCloze;
     final selectBeforeChecking =
@@ -1109,7 +1112,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             }),
             const SizedBox(height: 12),
             if (selectBeforeChecking && !_answered)
-              _buildClozePrompt(question)
+              _buildClozePrompt(context, question)
             else
               Text(
                 question.promptText,
@@ -1217,7 +1220,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               ),
             ] else
               ...question.options.map((option) {
-                final feedbackColors = _answerColors(question, option);
+                final feedbackColors = _answerColors(context, question, option);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: FilledButton.tonal(
@@ -1336,6 +1339,34 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                       : 'คำถามถัดไป',
                 ),
               ),
+            if (_answered && !_responseCorrect && !_revealed)
+              AstraFeedbackSheet.diagnosis(
+                key: ValueKey(_attemptId),
+                targetWord: question.word.spelling,
+                showInlineExplanation:
+                    !isScramble &&
+                    question.optionExplanations?[_selected] == null,
+                explanation:
+                    question.optionExplanations?[_selected] ??
+                    (isScramble
+                        ? _scrambleHint(question, isSentence)
+                        : 'สังเกตความหมายของ ${question.word.spelling} ในข้อนี้'),
+                collocations: [
+                  AstraCollocationPill(
+                    phrase: question.correctAnswer,
+                    note: 'คำตอบที่ตรงกับโจทย์',
+                  ),
+                  if (_selected case final selected?)
+                    AstraCollocationPill(
+                      phrase: switch (question.optionWords?[selected]) {
+                        final word? => '${word.spelling} (${word.meaning})',
+                        null => selected,
+                      },
+                      note: 'คำตอบที่เลือก',
+                      isCorrect: false,
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -1346,7 +1377,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       ? (sentence ? 'เรียงได้ถูกต้อง' : 'สะกดถูกแล้ว')
       : (sentence ? 'ลองสลับตำแหน่งคำ' : 'ลองอีกตัวหนึ่ง');
 
-  Widget _buildClozePrompt(QuizQuestion question) {
+  Widget _buildClozePrompt(BuildContext context, QuizQuestion question) {
     final prompt = question.promptText.split('____');
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1497,6 +1528,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   }
 
   ({Color background, Color foreground})? _answerColors(
+    BuildContext context,
     QuizQuestion question,
     String option,
   ) {
@@ -1506,24 +1538,12 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       slot: _index,
       selectedOption: question.options.indexOf(option),
     ).isCorrectFor(question)) {
-      if (colors.brightness == Brightness.light) {
-        return (
-          background: Colors.green.shade100,
-          foreground: colors.onSecondaryContainer,
-        );
-      }
       return (
-        background: colors.tertiaryContainer,
-        foreground: colors.onTertiaryContainer,
+        background: colors.secondaryContainer,
+        foreground: colors.onSecondaryContainer,
       );
     }
     if (option == _selected) {
-      if (colors.brightness == Brightness.light) {
-        return (
-          background: Colors.red.shade100,
-          foreground: colors.onSecondaryContainer,
-        );
-      }
       return (
         background: colors.errorContainer,
         foreground: colors.onErrorContainer,
@@ -1592,6 +1612,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       if (!_current(generation)) return;
       setState(() {
         _answered = true;
+        _selected = response.answerFor(question);
         _responseCorrect = correct;
         _saving = false;
         _answerSaveFailed = false;

@@ -13,6 +13,74 @@ final _reviewedAt = DateTime.utc(2026, 11, 15, 9);
 final _exerciseAt = DateTime.utc(2026, 11, 15, 10);
 
 void main() {
+  test(
+    'a reviewed user-defined verb gets a same-deck contrast and a matching typed prompt',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await _seed(db);
+      for (final (spelling, meaning) in [
+        ('adapt', 'ปรับตัว'),
+        ('adopt', 'รับมาใช้'),
+      ]) {
+        await db
+            .into(db.vocabularyWords)
+            .insert(
+              VocabularyWordsCompanion.insert(
+                id: spelling,
+                ownerId: 'owner-a',
+                categoryId: 'category-a',
+                spelling: spelling,
+                normalizedSpelling: spelling,
+                meaning: meaning,
+                normalizedMeaning: meaning,
+                partOfSpeech: 'verb',
+                createdAtUtcMs: 1,
+                updatedAtUtcMs: 1,
+              ),
+            );
+      }
+      final repository = DriftLearningRepository(db);
+      await repository.startSession(
+        _session('review-a', 'srsReview', _reviewedAt),
+      );
+      await repository.recordAnswer(
+        RecordAnswerCommand(
+          id: 'attempt:adapt',
+          ownerId: 'owner-a',
+          sessionId: 'review-a',
+          wordId: 'adapt',
+          promptMode: 'srsRecall',
+          isCorrect: false,
+          responseTimeMs: null,
+          attemptNumber: 1,
+          occurredAtUtc: _reviewedAt,
+          srsRecallSnapshot: (
+            spelling: 'adapt',
+            meaning: 'ปรับตัว',
+            partOfSpeech: 'verb',
+          ),
+        ),
+      );
+      await repository.finishSession(
+        ownerId: 'owner-a',
+        sessionId: 'review-a',
+        endedAtUtc: _reviewedAt,
+      );
+      final pair = (await repository.findReviewLadderPair(ownerId: 'owner-a'))!;
+      expect((pair.target.id, pair.contrast.id), ('adapt', 'adopt'));
+      final round = await repository.openReviewLadderRound(
+        session: _session('ladder', 'reviewLadder', _exerciseAt),
+        pair: pair,
+      );
+      final reopened = decodeReviewLadderRound(
+        encodeReviewLadderRound(round),
+        sessionId: round.sessionId,
+      );
+      expect(reopened.typedPrompt, contains('ปรับตัว'));
+      expect(reopened.completedSentence, contains('adapt'));
+    },
+  );
   test('reopens the independent miss, guided retry and typed result', () async {
     final directory = await Directory.systemTemp.createTemp(
       'lexiquest-review-ladder-',

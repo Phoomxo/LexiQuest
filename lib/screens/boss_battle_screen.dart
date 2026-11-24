@@ -4,6 +4,7 @@ import '../config/m3_theme.dart';
 import '../features/vocabulary/application/vocabulary_use_cases.dart';
 import '../navigation/app_routes.dart';
 import '../widgets/adaptive_content_pane.dart';
+import '../widgets/khao_manee_portrait.dart';
 import 'result_screen.dart';
 
 const _stageWords = <BossSpellingWord>[
@@ -100,7 +101,7 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
     );
   }
 
-  Future<void> _requestExit() async {
+  Future<void> _requestExit(BuildContext pageContext) async {
     if (_confirmingExit ||
         _finished ||
         ModalRoute.isCurrentOf(context) != true) {
@@ -109,7 +110,7 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
     setState(() => _confirmingExit = true);
     FocusScope.of(context).unfocus();
     final exit = await showDialog<bool>(
-      context: context,
+      context: pageContext,
       builder: (context) => AlertDialog(
         title: const Text('จะออกจากด่านไหม'),
         content: const Text('รอบนี้ยังเล่นไม่จบ ครั้งหน้าจะเริ่มที่คำแรก'),
@@ -137,16 +138,19 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final count = _passedWords.length;
     final total = _stageWords.length;
+    final health = (100 - count * 35).clamp(0, 100);
     final question = _stageWords[count.clamp(0, total - 1)];
     final submitted = _submitted;
     final theme = Theme.of(context);
     return PopScope<void>(
       canPop: _finished,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _requestExit();
+        if (!didPop) _requestExit(context);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -162,17 +166,66 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
+                Card(
+                  color: M3Theme.ink,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: DefaultTextStyle(
+                      style: theme.textTheme.titleSmall!.copyWith(
+                        color: Colors.white,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('Vocab Golem'),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: health / 100,
+                            minHeight: 12,
+                            borderRadius: BorderRadius.circular(8),
+                            color: M3Theme.error,
+                            backgroundColor: Colors.white24,
+                            semanticsLabel: 'พลังของ Vocab Golem',
+                          ),
+                          Text(
+                            'พลังคู่ต่อสู้ $health',
+                            textAlign: TextAlign.end,
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              Semantics(
+                                label: 'แมวขาวมณี',
+                                child: const CircleAvatar(
+                                  radius: 27,
+                                  backgroundColor: M3Theme.mastery,
+                                  child: CustomPaint(
+                                    size: Size.square(54),
+                                    painter: KhaoManeePortrait(collar: false),
+                                  ),
+                                ),
+                              ),
+                              const Icon(Icons.bolt, color: M3Theme.momentum),
+                              const CircleAvatar(
+                                radius: 27,
+                                backgroundColor: M3Theme.primary,
+                                child: Text(
+                                  '🗿',
+                                  semanticsLabel: 'โกเลมศิลา',
+                                  style: TextStyle(fontSize: 30),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 Semantics(
                   liveRegion: true,
                   child: Text('ผ่านแล้ว $count จาก $total คำ'),
                 ),
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: count / total,
-                  semanticsLabel: 'ความคืบหน้าด่าน',
-                ),
-                const SizedBox(height: 12),
-                Text('พลังคู่ต่อสู้ ${(100 - count * 35).clamp(0, 100)}'),
                 if (!_finished) ...[
                   const SizedBox(height: 16),
                   Text('คำที่ ${count + 1} จาก $total'),
@@ -195,6 +248,8 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
                         if (_needsAnswer) setState(() => _needsAnswer = false);
                       },
                       decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.bolt),
+                        border: const OutlineInputBorder(),
                         labelText: 'คำตอบ',
                         errorText: _needsAnswer ? 'พิมพ์คำตอบก่อนส่ง' : null,
                       ),
@@ -221,7 +276,7 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
                     ),
                   ],
                   TextButton(
-                    onPressed: _requestExit,
+                    onPressed: () => _requestExit(context),
                     child: const Text('ออกจากด่าน'),
                   ),
                 ],

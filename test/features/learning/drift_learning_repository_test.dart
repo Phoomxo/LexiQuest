@@ -9,6 +9,7 @@ import 'package:vocab_learning_app/features/learning/data/drift_learning_project
 import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
 import 'package:vocab_learning_app/features/learning/domain/answer_motivation_evidence.dart';
 import 'package:vocab_learning_app/features/learning/domain/learning_models.dart';
+import 'package:vocab_learning_app/features/learning/domain/srs_recall_snapshot.dart';
 import 'package:vocab_learning_app/features/motivation/domain/timezone_policy.dart';
 import 'package:vocab_learning_app/features/progress/data/drift_progress_queries.dart';
 import 'package:vocab_learning_app/features/quest/application/quest_catalog_provider.dart';
@@ -19,6 +20,7 @@ import 'package:vocab_learning_app/features/sync/data/drift_sync_store.dart';
 import 'package:vocab_learning_app/features/sync/domain/sync_entity.dart'
     as sync;
 import 'package:vocab_learning_app/features/sync/domain/sync_result.dart';
+import 'package:vocab_learning_app/features/sync/domain/sync_failure.dart';
 
 void main() {
   late AppDatabase database;
@@ -71,6 +73,126 @@ void main() {
   });
 
   tearDown(() => database.close());
+
+  for (final (rating, delay) in [
+    (RecallRating.again, const Duration(minutes: 5)),
+    (RecallRating.hard, const Duration(hours: 28, minutes: 48)),
+    (RecallRating.good, const Duration(hours: 108)),
+    (RecallRating.easy, const Duration(days: 12)),
+  ]) {
+    test(
+      'flashcard ${rating.name} persists and replays its exact due time',
+      () async {
+        final at = DateTime.utc(2026, 11, 24);
+        await repository.startSession(
+          LearningSessionDraft(
+            id: 'review',
+            ownerId: 'owner-1',
+            activityType: 'srsReview',
+            startedAtUtc: at,
+            appVersion: '1.0.0',
+            buildId: '43',
+          ),
+        );
+        const snapshot = (
+          spelling: 'station',
+          meaning: 'สถานี',
+          partOfSpeech: 'noun',
+        );
+        RecordAnswerCommand answer(RecallRating choice) => RecordAnswerCommand(
+          id: 'attempt:test-flashcard',
+          ownerId: 'owner-1',
+          sessionId: 'review',
+          wordId: 'word-1',
+          promptMode: 'srsRecall',
+          isCorrect: choice.isCorrect,
+          attemptNumber: 1,
+          occurredAtUtc: at,
+          responseTimeMs: 10,
+          srsRecallSnapshot: snapshot,
+          recallRating: choice,
+        );
+        expect(
+          (await repository.recordAnswer(answer(rating))).inserted,
+          isTrue,
+        );
+        await database.delete(database.srsStates).go();
+        expect(
+          (await repository.recordAnswer(answer(rating))).inserted,
+          isFalse,
+        );
+        final state = await database.select(database.srsStates).getSingle();
+        expect(state.dueAtUtcMs, at.add(delay).millisecondsSinceEpoch);
+        expect(state.repetitions, rating.isCorrect ? 1 : 0);
+        expect(state.lapses, rating.isCorrect ? 0 : 1);
+        final row = await database.select(database.answerAttempts).getSingle();
+        expect(decodeSrsRecallSnapshot(row.answerEvidenceJson!), snapshot);
+        expect(row.providerProvenance, rating.provenance);
+        final conflicting = rating == RecallRating.hard
+            ? RecallRating.good
+            : RecallRating.hard;
+        await expectLater(
+          repository.recordAnswer(answer(conflicting)),
+          throwsStateError,
+        );
+        final claimed = await DriftSyncStore(database).claimPending(
+          ownerId: 'owner-1',
+          firebaseUid: 'synthetic-uid',
+          limit: 20,
+          leaseToken: 'synthetic-lease',
+          leaseDuration: const Duration(minutes: 5),
+          nowUtc: at.add(const Duration(minutes: 1)),
+        );
+        final mutation = claimed
+            .singleWhere(
+              (op) => op.mutation.collection == sync.SyncCollection.attempts,
+            )
+            .mutation;
+        expect(mutation.payload['providerProvenance'], rating.provenance);
+        expect(mutation.payload.containsKey('answerEvidenceJson'), isFalse);
+        final secondDevice = AppDatabase(NativeDatabase.memory());
+        addTearDown(secondDevice.close);
+        await seedVocabulary(secondDevice);
+        Future<void> pull(Map<String, Object?> payload) =>
+            DriftSyncStore(secondDevice).applyPullPage(
+              ownerId: 'owner-1',
+              collection: mutation.collection,
+              page: PullPage(
+                hasMore: false,
+                nextCursor: sync.SyncCursor(
+                  serverUpdatedAtUtc: at,
+                  documentId: mutation.entityId,
+                ),
+                changes: [
+                  sync.SyncEntity(
+                    collection: mutation.collection,
+                    entityId: mutation.entityId,
+                    revision: 1,
+                    isDeleted: false,
+                    payloadVersion: mutation.payloadVersion,
+                    clientUpdatedAtUtc: at,
+                    serverUpdatedAtUtc: at,
+                    payload: payload,
+                  ),
+                ],
+              ),
+            );
+        await expectLater(
+          pull({...mutation.payload, 'isCorrect': !rating.isCorrect}),
+          throwsA(isA<InvalidSyncPayloadFailure>()),
+        );
+        expect(
+          await secondDevice.select(secondDevice.answerAttempts).get(),
+          isEmpty,
+        );
+        await pull(mutation.payload);
+        final restored = await secondDevice
+            .select(secondDevice.srsStates)
+            .getSingle();
+        expect(restored.dueAtUtcMs, state.dueAtUtcMs);
+      },
+    );
+  }
 
   test('inactive learning owner cannot start a session', () async {
     await database.customUpdate(

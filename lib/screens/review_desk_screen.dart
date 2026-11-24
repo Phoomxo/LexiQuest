@@ -570,7 +570,7 @@ class _ReviewDeskScreenState extends State<ReviewDeskScreen> {
       return _list([
         Text(pair.categoryName),
         _prompt('${pair.target.spelling} · ${pair.target.meaning}'),
-        const Text(ReviewLadderRound.completedSentence),
+        Text(round.completedSentence),
         _button('กลับไปฝึกต่อ', _ready ? _closeCard : null),
       ]);
     }
@@ -605,7 +605,7 @@ class _ReviewDeskScreenState extends State<ReviewDeskScreen> {
           ),
         ],
         ReviewLadderPhase.compare => [
-          _prompt('ชานชาลาเป็นส่วนหนึ่งของสถานี'),
+          _prompt('เทียบความหมายในชุด ${pair.categoryName}'),
           Text('${pair.target.spelling} · ${pair.target.meaning}'),
           Text('${pair.contrast.spelling} · ${pair.contrast.meaning}'),
           _action('ลองเลือกความหมายอีกครั้ง', ReviewLadderAction.retryMeaning),
@@ -626,8 +626,8 @@ class _ReviewDeskScreenState extends State<ReviewDeskScreen> {
           ),
         ],
         ReviewLadderPhase.typed => [
-          _prompt(ReviewLadderRound.typedPrompt),
-          const Text(ReviewLadderRound.typedTranslation),
+          _prompt(round.typedPrompt),
+          Text(round.typedTranslation),
           TextField(
             key: const ValueKey('review-ladder-typed'),
             controller: _typedAnswer,
@@ -675,7 +675,7 @@ class _ReviewDeskScreenState extends State<ReviewDeskScreen> {
         ),
         subtitle: Text('${typed.text} · ${round.typedCorrect ? "ถูก" : "ผิด"}'),
       ),
-      const Text(ReviewLadderRound.completedSentence),
+      Text(round.completedSentence),
     ];
   }
 

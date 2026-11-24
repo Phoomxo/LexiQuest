@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import '../../../data/local/app_database.dart' as db;
 import '../../learning/data/drift_learning_projection_rebuilder.dart';
 import '../../learning/domain/learning_evidence_contract.dart';
+import '../../learning/domain/srs_recall_snapshot.dart';
 import '../../rewards/data/drift_reward_projection_rebuilder.dart';
 import '../../rewards/domain/reward_models.dart';
 import '../application/sync_status.dart';
@@ -1100,6 +1101,16 @@ final class DriftSyncStore implements SyncStatusSource {
     final attemptNumber = _requiredInt(payload, 'attemptNumber');
     final occurredAtUtcMs = _requiredInt(payload, 'occurredAtUtcMs');
     final providerProvenance = _optionalString(payload, 'providerProvenance');
+    final isCorrect = _requiredBool(payload, 'isCorrect');
+    try {
+      RecallRating.fromProvenance(
+        providerProvenance,
+        promptMode: promptMode,
+        isCorrect: isCorrect,
+      );
+    } on FormatException {
+      throw const InvalidSyncPayloadFailure();
+    }
     if (!LearningEvidenceContract.validAttempt(
       id: entity.entityId,
       ownerId: ownerId,
@@ -1147,7 +1158,6 @@ final class DriftSyncStore implements SyncStatusSource {
             ),
           );
     }
-    final isCorrect = _requiredBool(payload, 'isCorrect');
     await database
         .into(database.answerAttempts)
         .insert(

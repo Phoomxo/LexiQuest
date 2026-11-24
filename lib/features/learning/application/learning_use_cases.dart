@@ -890,6 +890,7 @@ final class LearningUseCases {
     String? expectedOwnerId,
     QuizAdmission? quiz,
     SrsRecallSnapshot? srsRecallSnapshot,
+    RecallRating? recallRating,
   }) async {
     if ((attemptId == null) != (occurredAtUtc == null)) {
       throw ArgumentError(
@@ -915,6 +916,7 @@ final class LearningUseCases {
       providerProvenance: providerProvenance,
       quiz: quiz,
       srsRecallSnapshot: srsRecallSnapshot,
+      recallRating: recallRating,
     );
     final result = await repository.recordAnswer(command);
     onLocalMutation?.call();

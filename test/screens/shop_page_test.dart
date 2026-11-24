@@ -9,6 +9,7 @@ import 'package:vocab_learning_app/features/feline/application/feline_care_use_c
 import 'package:vocab_learning_app/features/feline/data/drift_feline_care_repository.dart';
 import 'package:vocab_learning_app/features/feline/domain/feline_care.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
+import 'package:vocab_learning_app/features/learning/application/learning_use_cases.dart';
 import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
 import 'package:vocab_learning_app/features/learning/domain/learning_models.dart';
 import 'package:vocab_learning_app/features/rewards/application/reward_use_cases.dart';
@@ -17,6 +18,18 @@ import 'package:vocab_learning_app/features/rewards/domain/reward_models.dart';
 import 'package:vocab_learning_app/features/vocabulary/application/vocabulary_use_cases.dart';
 import 'package:vocab_learning_app/features/vocabulary/data/drift_vocabulary_repository.dart';
 import 'package:vocab_learning_app/screens/shop_page.dart';
+import 'package:vocab_learning_app/screens/feline_sanctuary_screen.dart';
+import 'package:vocab_learning_app/screens/srs_flashcards_screen.dart';
+import 'package:vocab_learning_app/runtime/app_dependencies.dart';
+import 'package:vocab_learning_app/runtime/app_build_info.dart';
+import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
+import 'package:vocab_learning_app/services/guest_session_service.dart';
+
+final class _UnusedGuest implements GuestSessionService {
+  @override
+  Future<GuestSessionResult> start() =>
+      throw StateError('Unexpected guest sign-in');
+}
 
 void shopTestWidgets(String description, WidgetTesterCallback callback) {
   testWidgets(description, (tester) async {
@@ -66,6 +79,65 @@ void main() {
   });
 
   tearDown(() => database.close());
+
+  shopTestWidgets(
+    'sanctuary review task opens the owner deck and returning alone earns no coins',
+    (tester) async {
+      final learning = LearningUseCases(
+        owners: owners,
+        repository: DriftLearningRepository(database),
+        generateId: () => 'synthetic-review-${sequence++}',
+        nowUtc: () => careNow,
+        buildInfo: const AppBuildInfo(version: 'test', buildId: 'test'),
+      );
+      await tester.pumpWidget(
+        AppDependenciesScope(
+          dependencies: AppDependencies(
+            runtimeStatus: const AppRuntimeStatus(
+              localData: RuntimeAvailability.ready,
+              firebase: RuntimeAvailability.unavailable,
+              supabase: RuntimeAvailability.unavailable,
+              backends: RuntimeAvailability.unavailable,
+            ),
+            config: null,
+            guestSessionService: _UnusedGuest(),
+            database: database,
+            localOwners: owners,
+            rewards: rewards,
+            felineCare: feline,
+            learning: learning,
+          ),
+          child: MaterialApp(
+            home: FelineSanctuaryScreen(
+              rewards: rewards,
+              felineCare: feline,
+              expectedOwnerId: 'local:shop-owner',
+            ),
+          ),
+        ),
+      );
+      await _waitFor(tester, find.text('ดูแลขาวมณี'));
+      final task = find.text('ทบทวนคำศัพท์สะสมเหรียญ');
+      await _bringIntoView(tester, task);
+      await tester.tap(task);
+      await _waitFor(tester, find.text('ยังไม่มีคำศัพท์ที่ถึงกำหนดทบทวน'));
+      expect(
+        tester
+            .widget<SrsFlashcardsScreen>(find.byType(SrsFlashcardsScreen))
+            .expectedOwnerId,
+        'local:shop-owner',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final total = find.text('เหรียญจากการทบทวนหลังอัปเดต 0 เหรียญ');
+      await _bringIntoView(tester, total);
+      final events = await tester.runAsync(
+        () => database.select(database.felineProgressEvents).get(),
+      );
+      expect(events, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   shopTestWidgets('announces catalog loading state', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ShopPage(rewards: rewards)));

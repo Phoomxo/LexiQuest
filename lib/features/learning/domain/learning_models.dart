@@ -282,6 +282,7 @@ final class RecordAnswerCommand {
     this.providerProvenance,
     this.quiz,
     this.srsRecallSnapshot,
+    this.recallRating,
   });
 
   final String id;
@@ -296,6 +297,9 @@ final class RecordAnswerCommand {
   final String? providerProvenance;
   final QuizAdmission? quiz;
   final SrsRecallSnapshot? srsRecallSnapshot;
+  final RecallRating? recallRating;
+  String? get evidenceProvenance =>
+      recallRating?.provenance ?? providerProvenance;
 }
 
 final class SrsSnapshot {

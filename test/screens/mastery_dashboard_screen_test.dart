@@ -37,6 +37,56 @@ void main() {
         .load();
   });
 
+  testWidgets('empty dashboard refresh reads the current SQLite catalog', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final source = ProgressUseCases(
+      owners: _Owners('synthetic-health'),
+      queries: DriftProgressQueries(db),
+      nowUtc: () => DateTime.utc(2026, 11, 25),
+    );
+    await tester.pumpWidget(
+      AppDependenciesScope(
+        dependencies: AppDependencies(
+          runtimeStatus: const AppRuntimeStatus(
+            localData: RuntimeAvailability.ready,
+            firebase: RuntimeAvailability.unavailable,
+            supabase: RuntimeAvailability.unavailable,
+            backends: RuntimeAvailability.unavailable,
+          ),
+          config: null,
+          guestSessionService: _NoGuest(),
+          progress: source,
+        ),
+        child: MaterialApp(
+          home: MasteryDashboardScreen(loader: () async => _emptySnapshot),
+        ),
+      ),
+    );
+    await _waitFor(
+      tester,
+      () => find.text('SQLite v27 · 39 ตาราง').evaluate().isNotEmpty,
+    );
+    expect(find.text('Integrity Check ผ่าน 100%'), findsOneWidget);
+    await tester.runAsync(
+      () => db.customStatement(
+        'CREATE TABLE synthetic_health_probe (id INTEGER)',
+      ),
+    );
+    final refresh = find.byTooltip('ตรวจสอบฐานข้อมูลอีกครั้ง');
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
+    await _waitFor(
+      tester,
+      () => find.text('SQLite v27 · 40 ตาราง').evaluate().isNotEmpty,
+    );
+    expect(find.text('Integrity Check ผ่าน 100%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('renders evidence-backed streak, skills, and sample sizes', (
     tester,
   ) async {

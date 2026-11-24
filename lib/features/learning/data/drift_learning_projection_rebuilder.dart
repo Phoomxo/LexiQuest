@@ -6,6 +6,7 @@ import '../../quest/data/drift_quest_progress_reader.dart';
 import '../../quest/data/drift_quest_repository.dart';
 import '../domain/learning_models.dart';
 import '../domain/srs_policy.dart';
+import '../domain/srs_recall_snapshot.dart';
 
 final class DriftLearningProjectionRebuilder {
   const DriftLearningProjectionRebuilder(
@@ -94,11 +95,24 @@ final class DriftLearningProjectionRebuilder {
 
     SrsSnapshot? state;
     for (final attempt in attempts) {
-      state = srsPolicy.review(
-        previous: state,
-        isCorrect: attempt.isCorrect,
-        nowUtc: _utc(attempt.occurredAtUtcMs),
-      );
+      final rating = attempt.legacyEvidenceDisposition == null
+          ? RecallRating.fromProvenance(
+              attempt.providerProvenance,
+              promptMode: attempt.promptMode,
+              isCorrect: attempt.isCorrect,
+            )
+          : null;
+      state = rating == null
+          ? srsPolicy.review(
+              previous: state,
+              isCorrect: attempt.isCorrect,
+              nowUtc: _utc(attempt.occurredAtUtcMs),
+            )
+          : scheduleRatedRecall(
+              rating: rating,
+              previous: state,
+              nowUtc: _utc(attempt.occurredAtUtcMs),
+            );
       if (attempt.isCorrect && attempt.legacyEvidenceDisposition == null) {
         await database
             .into(database.pointsLedgerEntries)

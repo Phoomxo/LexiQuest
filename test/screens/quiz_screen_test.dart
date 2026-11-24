@@ -215,6 +215,12 @@ void main() {
             ),
           );
           await tapPrompt(tester, 'ดูแบบฝึกทั้งหมด');
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text(mode.$1),
+            180,
+            scrollable: find.byType(Scrollable).last,
+          );
           await tapPrompt(tester, mode.$1);
           await _pumpUntilFound(tester, find.text('Travel'));
           expect(
@@ -452,6 +458,10 @@ void main() {
       await tapPrompt(tester, 'station');
       await _pumpUntilFound(tester, find.text('ลองข้อเดิม'));
       expect(find.text('station — สถานี'), findsOneWidget);
+      await tapPrompt(tester, 'วิเคราะห์คำตอบ · platform');
+      await _pumpUntilFound(tester, find.text('คำตอบที่เลือก'));
+      expect(find.text('station (สถานี)'), findsOneWidget);
+      await tapPrompt(tester, 'กลับไปฝึกต่อ');
       await tapPrompt(tester, 'ลองข้อเดิม');
       await tapPrompt(tester, 'platform');
       await _pumpUntilFound(tester, find.text('คำถามถัดไป'));
@@ -1351,76 +1361,82 @@ void main() {
     expect(find.text('คำถามถัดไป').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('answer feedback uses accessible dark semantic color pairs', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(412, 915)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final owner = await database.select(database.localOwners).getSingle();
-    await database
-        .into(database.vocabularyWords)
-        .insertOnConflictUpdate(
-          VocabularyWordsCompanion.insert(
-            id: 'word-2',
-            ownerId: owner.id,
-            categoryId: 'category-1',
-            spelling: 'ticket',
-            normalizedSpelling: 'ticket',
-            meaning: 'ตั๋ว',
-            normalizedMeaning: 'ตั๋ว',
-            partOfSpeech: 'noun',
-            createdAtUtcMs: 2,
-            updatedAtUtcMs: 2,
+  testWidgets(
+    'answer feedback keeps Porcelain semantic pairs under a dark shell',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final owner = await database.select(database.localOwners).getSingle();
+      await database
+          .into(database.vocabularyWords)
+          .insertOnConflictUpdate(
+            VocabularyWordsCompanion.insert(
+              id: 'word-2',
+              ownerId: owner.id,
+              categoryId: 'category-1',
+              spelling: 'ticket',
+              normalizedSpelling: 'ticket',
+              meaning: 'ตั๋ว',
+              normalizedMeaning: 'ตั๋ว',
+              partOfSpeech: 'noun',
+              createdAtUtcMs: 2,
+              updatedAtUtcMs: 2,
+            ),
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: M3Theme.darkTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
           ),
-        );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: M3Theme.darkTheme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+          home: QuizScreen(learning: learning),
         ),
-        home: QuizScreen(learning: learning),
-      ),
-    );
-    await _pumpUntilFound(tester, find.text('station'));
-    final wrongAnswer = tester
-        .widgetList<FilledButton>(find.byType(FilledButton))
-        .map((button) => (button.child as Text).data!)
-        .firstWhere((label) => label != 'สถานี');
-    await tester.tap(find.widgetWithText(FilledButton, wrongAnswer));
-    await _pumpUntilFound(tester, find.text('ยังไม่ถูก ลองดูคำแปลอีกครั้ง'));
+      );
+      await _pumpUntilFound(tester, find.text('station'));
+      final wrongAnswer = tester
+          .widgetList<FilledButton>(find.byType(FilledButton))
+          .map((button) => (button.child as Text).data!)
+          .firstWhere((label) => label != 'สถานี');
+      await tester.tap(find.widgetWithText(FilledButton, wrongAnswer));
+      await _pumpUntilFound(tester, find.text('ยังไม่ถูก ลองดูคำแปลอีกครั้ง'));
 
-    final correctAnswer = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'สถานี'),
-    );
-    final selectedWrongAnswer = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, wrongAnswer),
-    );
-    final scheme = M3Theme.darkTheme.colorScheme;
-    expect(
-      correctAnswer.style?.backgroundColor?.resolve({}),
-      scheme.tertiaryContainer,
-    );
-    expect(
-      correctAnswer.style?.foregroundColor?.resolve({}),
-      scheme.onTertiaryContainer,
-    );
-    expect(
-      selectedWrongAnswer.style?.backgroundColor?.resolve({}),
-      scheme.errorContainer,
-    );
-    expect(
-      selectedWrongAnswer.style?.foregroundColor?.resolve({}),
-      scheme.onErrorContainer,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      final correctAnswer = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'สถานี'),
+      );
+      final selectedWrongAnswer = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, wrongAnswer),
+      );
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold).first),
+      ).colorScheme;
+      expect(scheme.brightness, Brightness.light);
+      expect(scheme.primary, M3Theme.primary);
+      expect(scheme.error, M3Theme.error);
+      expect(
+        correctAnswer.style?.backgroundColor?.resolve({}),
+        scheme.secondaryContainer,
+      );
+      expect(
+        correctAnswer.style?.foregroundColor?.resolve({}),
+        scheme.onSecondaryContainer,
+      );
+      expect(
+        selectedWrongAnswer.style?.backgroundColor?.resolve({}),
+        scheme.errorContainer,
+      );
+      expect(
+        selectedWrongAnswer.style?.foregroundColor?.resolve({}),
+        scheme.onErrorContainer,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('missing category shows honest empty state', (tester) async {
     await tester.pumpWidget(

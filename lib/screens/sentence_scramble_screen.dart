@@ -1,24 +1,74 @@
 import 'package:flutter/material.dart';
+import '../config/m3_theme.dart';
 import '../voice/voice_models.dart';
 import '../features/voice/application/voice_use_cases.dart';
+import '../features/learning/application/learning_use_cases.dart';
+import '../features/learning/domain/learning_models.dart';
+import '../runtime/field_feature_registry.dart';
+import 'quiz_screen.dart';
 
-class SentenceScrambleScreen extends StatefulWidget {
-  final String targetSentence;
-  final String translation;
-  final VoiceUseCases? voice;
-
+class SentenceScrambleScreen extends StatelessWidget {
   const SentenceScrambleScreen({
     super.key,
     required this.targetSentence,
     this.translation = '',
     this.voice,
+  }) : _content = null;
+
+  SentenceScrambleScreen.fromCategory({
+    super.key,
+    required String categoryId,
+    required String categoryName,
+    required String expectedOwnerId,
+    required String returnLabel,
+    LearningUseCases? learning,
+    FieldFeatureRegistry? featureRegistry,
+  }) : _content = QuizScreen(
+         categoryId: categoryId,
+         categoryName: categoryName,
+         expectedOwnerId: expectedOwnerId,
+         promptKind: QuizPromptKind.sentenceScramble,
+         learning: learning,
+         featureRegistry: featureRegistry,
+         returnLabel: returnLabel,
+       ),
+       targetSentence = '',
+       translation = '',
+       voice = null;
+
+  final QuizScreen? _content;
+  final String targetSentence;
+  final String translation;
+  final VoiceUseCases? voice;
+
+  @override
+  Widget build(BuildContext context) =>
+      _content ??
+      M3Theme.porcelainPage(
+        (_) => _SentencePreview(
+          targetSentence: targetSentence,
+          translation: translation,
+          voice: voice,
+        ),
+      );
+}
+
+class _SentencePreview extends StatefulWidget {
+  final String targetSentence;
+  final String translation;
+  final VoiceUseCases? voice;
+
+  const _SentencePreview({
+    required this.targetSentence,
+    required this.translation,
+    this.voice,
   });
 
   @override
-  State<SentenceScrambleScreen> createState() => _SentenceScrambleScreenState();
+  State<_SentencePreview> createState() => _SentenceScrambleScreenState();
 }
 
-class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
+class _SentenceScrambleScreenState extends State<_SentencePreview> {
   late final VoiceUseCases _voiceProvider;
   bool _ownsVoiceProvider = false;
   late List<String> _originalWords;
@@ -104,7 +154,7 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
           'เรียงประโยคภาษาอังกฤษ',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
-        backgroundColor: Colors.indigo,
+        backgroundColor: M3Theme.primary,
         centerTitle: true,
       ),
       body: Padding(
@@ -117,7 +167,7 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: Colors.indigo,
+                  color: M3Theme.primary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -127,7 +177,7 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
               icon: const Icon(
                 Icons.volume_up,
                 size: 36,
-                color: Colors.deepPurple,
+                color: M3Theme.primary,
               ),
               onPressed: _playAudio,
             ),
@@ -138,9 +188,9 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.grey.shade200,
+                color: M3Theme.background,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.indigo.shade200),
+                border: Border.all(color: M3Theme.border),
               ),
               child: Wrap(
                 spacing: 8,
@@ -152,7 +202,9 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
                       style: const TextStyle(fontSize: 16),
                     ),
                     onPressed: () => _deselectWord(index),
-                    backgroundColor: Colors.indigo.shade100,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
                   );
                 }),
               ),
@@ -189,7 +241,7 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
                         ? _checkSentence
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.indigo,
+                      backgroundColor: M3Theme.primary,
                     ),
                     child: const Text(
                       'ตรวจประโยค',
@@ -208,7 +260,7 @@ class _SentenceScrambleScreenState extends State<SentenceScrambleScreen> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: _isCorrect! ? Colors.green : Colors.red,
+                  color: _isCorrect! ? M3Theme.mastery : M3Theme.error,
                 ),
               ),
             ],

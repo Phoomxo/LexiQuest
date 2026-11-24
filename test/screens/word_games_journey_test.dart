@@ -21,12 +21,29 @@ import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
 import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/quiz_screen.dart';
 import 'package:vocab_learning_app/screens/score_screen.dart';
+import 'package:vocab_learning_app/screens/sentence_scramble_screen.dart';
 import 'package:vocab_learning_app/screens/word_games_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 
 const _categoryName = 'ชุดการเดินทาง';
 
 void main() {
+  testWidgets('secondary practice tile opens the durable sentence screen', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    try {
+      await fixture.openHome(tester, includePlatform: true);
+      await _tap(tester, 'ดูแบบฝึกทั้งหมด');
+      await _tap(tester, 'เรียงประโยค');
+      await _tap(tester, _categoryName);
+      await _wait(tester, find.byType(SentenceScrambleScreen));
+      await _wait(tester, find.text('ตรวจคำตอบ'));
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fixture.close(tester);
+    }
+  });
   testWidgets('Home opens the Word Games chooser', (tester) async {
     final fixture = _Fixture();
     try {
@@ -83,6 +100,10 @@ void main() {
         await _tap(tester, 'ชานชาลา');
         await _wait(tester, find.text('คู่นี้ยังไม่ตรงกัน เหลือ 2 หัวใจ'));
         expect(lightImpacts, hasLength(initialImpacts));
+        await _tap(tester, 'วิเคราะห์คำตอบ · station');
+        await _wait(tester, find.text('คู่คำที่สับสน'));
+        expect(find.text('platform (ชานชาลา)'), findsOneWidget);
+        await _tap(tester, 'กลับไปฝึกต่อ');
         for (final (index, (spelling, meaning)) in pairs.indexed) {
           await _tap(tester, spelling);
           await _tap(tester, meaning);

@@ -761,6 +761,7 @@ void main() {
       expect(attempts.single.wordId, 'apple');
       expect(attempts.single.isCorrect, isTrue);
       expect(attempts.single.answerEvidenceJson, isNull);
+      expect(attempts.single.providerProvenance, 'learner:self-rating:v2:good');
     });
   });
 
@@ -1382,6 +1383,18 @@ void main() {
 
       expect(find.text('จำได้แล้ว'), findsOneWidget);
       expect(find.text('ยังจำไม่ได้'), findsOneWidget);
+      for (final label in [
+        'Again',
+        'Hard',
+        'Good',
+        'Easy',
+        '< 10 นาที',
+        '1.2 วัน',
+        '4.5 วัน',
+        '12 วัน',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
 
       // Tap Good — compatibility deck: no-op (SrsService removed Phase 0 W14-15)
       await tester.tap(find.text('จำได้แล้ว'));

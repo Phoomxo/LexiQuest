@@ -9,6 +9,7 @@ import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
 import '../runtime/app_dependencies.dart';
 import '../widgets/adaptive_content_pane.dart';
+import '../widgets/astra_feedback_sheet.dart';
 
 class DueMatchingScreen extends StatefulWidget {
   const DueMatchingScreen({super.key, required this.learning});
@@ -38,6 +39,7 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
   int _committed = 0;
   bool _busy = true;
   String? _feedback;
+  ({QuizWord target, QuizWord selected})? _miss;
   String? _error;
 
   @override
@@ -75,6 +77,7 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
       _pending = null;
       _summary = null;
       _feedback = null;
+      _miss = null;
       _busy = false;
       _error = 'บัญชีเปลี่ยนแล้ว กรุณาเปิดรอบใหม่';
     });
@@ -112,6 +115,7 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
     if (_busy || _pending != null || _matched.contains(word.id)) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() {
+      _miss = null;
       if (isSpelling) {
         _left = _left == word ? null : word;
       } else {
@@ -178,6 +182,7 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
         _feedback = '${left.spelling} จับคู่กับ ${left.meaning} ถูกต้อง';
       } else {
         _hearts--;
+        _miss = (target: left, selected: right);
         _feedback = 'คู่นี้ยังไม่ตรงกัน เหลือ $_hearts หัวใจ';
       }
       _left = null;
@@ -243,7 +248,7 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
           minimumSize: const Size(48, 52),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           backgroundColor: selected
-              ? Theme.of(context).colorScheme.secondaryContainer
+              ? M3Theme.porcelainTheme.colorScheme.secondaryContainer
               : null,
         ),
         onPressed: _busy || _pending != null || matched || _roundOver
@@ -255,7 +260,9 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final words = _round?.words;
     final summary = _summary;
     return PopScope(
@@ -297,6 +304,23 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
                 ],
                 if (_feedback case final feedback?)
                   Semantics(liveRegion: true, child: Text(feedback)),
+                if (_miss case (:final target, :final selected))
+                  AstraFeedbackSheet.diagnosis(
+                    targetWord: target.spelling,
+                    explanation:
+                        'ความหมายที่แตะเป็นของคำว่า ${selected.spelling}',
+                    collocations: [
+                      AstraCollocationPill(
+                        phrase: '${target.spelling} (${target.meaning})',
+                        note: 'คู่ที่ตรงกัน',
+                      ),
+                      AstraCollocationPill(
+                        phrase: '${selected.spelling} (${selected.meaning})',
+                        note: 'คู่คำที่สับสน',
+                        isCorrect: false,
+                      ),
+                    ],
+                  ),
                 if (_error case final error?) ...[
                   Semantics(liveRegion: true, child: Text(error)),
                   if (_pending != null)

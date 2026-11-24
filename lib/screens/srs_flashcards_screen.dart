@@ -4,8 +4,10 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../config/m3_theme.dart';
 import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
+import '../features/learning/domain/srs_recall_snapshot.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
 import '../runtime/field_feature_registry.dart';
@@ -14,6 +16,33 @@ import '../features/voice/application/voice_use_cases.dart';
 import '../voice/voice_models.dart';
 import '../navigation/app_routes.dart';
 import 'score_screen.dart';
+
+extension on RecallRating {
+  String get label => switch (this) {
+    RecallRating.again => 'Again',
+    RecallRating.hard => 'Hard',
+    RecallRating.good => 'Good',
+    RecallRating.easy => 'Easy',
+  };
+  String get caption => switch (this) {
+    RecallRating.again => 'ยังจำไม่ได้',
+    RecallRating.hard => 'จำได้ยาก',
+    RecallRating.good => 'จำได้แล้ว',
+    RecallRating.easy => 'จำได้ง่าย',
+  };
+  String get intervalLabel => switch (this) {
+    RecallRating.again => '< 10 นาที',
+    RecallRating.hard => '1.2 วัน',
+    RecallRating.good => '4.5 วัน',
+    RecallRating.easy => '12 วัน',
+  };
+  Color get color => switch (this) {
+    RecallRating.again => M3Theme.error,
+    RecallRating.hard => M3Theme.momentumInk,
+    RecallRating.good => M3Theme.mastery,
+    RecallRating.easy => M3Theme.primary,
+  };
+}
 
 class SrsFlashcardsScreen extends StatefulWidget {
   const SrsFlashcardsScreen({
@@ -52,7 +81,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
   String? _attemptId;
   DateTime? _submittedAtUtc;
   int? _responseTimeMs;
-  bool? _submittedRating;
+  RecallRating? _submittedRating;
   bool _saved = false;
   bool _saveFailureShown = false;
   int _correctCount = 0;
@@ -302,18 +331,18 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
     setState(() => _isFlipped = !_isFlipped);
   }
 
-  Future<void> _rateItem(bool isCorrect) async {
+  Future<void> _rateItem(RecallRating rating) async {
     if (_contextUnavailable ||
         _companionBusy ||
         _saving ||
         _saved ||
-        (_submittedRating != null && _submittedRating != isCorrect)) {
+        (_submittedRating != null && _submittedRating != rating)) {
       return;
     }
     setState(() => _saving = true);
     final generation = _generation;
     final learning = _learning;
-    _submittedRating ??= isCorrect;
+    _submittedRating ??= rating;
     try {
       if (_isCompatibilityDeck) {
         // Legacy compatibility deck — SrsService removed (Phase 0 Week 14-15).
@@ -335,7 +364,8 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
           sessionId: _session!.id,
           wordId: card.id,
           promptMode: 'srsRecall',
-          isCorrect: _submittedRating!,
+          isCorrect: rating.isCorrect,
+          recallRating: rating,
           responseTimeMs: _responseTimeMs,
           attemptNumber: _currentIndex + 1,
           attemptId: _attemptId,
@@ -357,7 +387,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
         _saveFailureShown = false;
       }
       setState(() {
-        if (_submittedRating!) {
+        if (rating.isCorrect) {
           _correctCount++;
         } else {
           _mistakeWordIds.add(_currentQuestion.word.id);
@@ -491,7 +521,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
       _resultContextValid &&
       _ownerId != null &&
       _saved &&
-      _submittedRating == false;
+      _submittedRating == RecallRating.again;
 
   Future<void> _showCompanion() async {
     final learning = _learning;
@@ -563,7 +593,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
     }
   }
 
-  Widget _companion(QuizWord word) {
+  Widget _companion(BuildContext context, QuizWord word) {
     if (!_companionVisible) {
       return OutlinedButton.icon(
         key: const ValueKey<String>('srs-companion-offer'),
@@ -627,7 +657,9 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     if (_contextUnavailable) {
       return Scaffold(
         appBar: AppBar(title: const Text('ทบทวนคำศัพท์')),
@@ -664,13 +696,13 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
             );
           }
           _session ??= snapshot.data;
-          return _buildCard();
+          return _buildCard(context);
         },
       ),
     );
   }
 
-  Widget _buildCard() {
+  Widget _buildCard(BuildContext context) {
     final word = _currentQuestion.word;
     return SafeArea(
       child: SingleChildScrollView(
@@ -701,11 +733,11 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: front
-                              ? _front(word)
+                              ? _front(context, word)
                               : Transform(
                                   transform: Matrix4.identity()..rotateY(pi),
                                   alignment: Alignment.center,
-                                  child: _back(word),
+                                  child: _back(context, word),
                                 ),
                         ),
                       ),
@@ -732,7 +764,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
-                      'ผลที่คุณเลือก: ${_submittedRating! ? 'จำได้แล้ว' : 'จำไม่ได้'}',
+                      'ผลที่คุณเลือก: ${_submittedRating == RecallRating.again ? 'จำไม่ได้' : _submittedRating!.caption}',
                     ),
                   ],
                 ),
@@ -753,32 +785,57 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
               ),
               if (_canUseCompanion && !_companionSkipped) ...[
                 const SizedBox(height: 12),
-                _companion(word),
+                _companion(context, word),
               ],
             ] else if (!_saving && _isFlipped)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton(
-                    onPressed: _submittedRating == true
-                        ? null
-                        : () => _rateItem(false),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    child: const Text('ยังจำไม่ได้'),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _submittedRating == false
-                        ? null
-                        : () => _rateItem(true),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    child: const Text('จำได้แล้ว'),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final minWidth = MediaQuery.textScalerOf(context).scale(80);
+                  final columns = constraints.maxWidth >= minWidth * 4 + 24
+                      ? 4
+                      : constraints.maxWidth >= minWidth * 2 + 8
+                      ? 2
+                      : 1;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final rating in RecallRating.values)
+                        SizedBox(
+                          width:
+                              (constraints.maxWidth - (columns - 1) * 8) /
+                              columns,
+                          child: OutlinedButton(
+                            onPressed:
+                                _submittedRating != null &&
+                                    rating != _submittedRating
+                                ? null
+                                : () => _rateItem(rating),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: rating.color,
+                              backgroundColor: rating.color.withValues(
+                                alpha: 0.06,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(rating.label),
+                                Text(
+                                  rating.caption,
+                                  textAlign: TextAlign.center,
+                                ),
+                                Text(rating.intervalLabel),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               )
             else if (!_saving)
               TextButton(
@@ -794,7 +851,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
     );
   }
 
-  Widget _front(QuizWord word) {
+  Widget _front(BuildContext context, QuizWord word) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -810,7 +867,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
     );
   }
 
-  Widget _back(QuizWord word) {
+  Widget _back(BuildContext context, QuizWord word) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [

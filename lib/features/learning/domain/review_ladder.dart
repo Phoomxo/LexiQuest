@@ -32,6 +32,44 @@ final class ReviewLadderPair {
   final String categoryName;
   final String reviewAttemptId;
 
+  /// Compare different senses from the same deck. Prefer the same word class,
+  /// then a shared spelling prefix. Stable IDs break ties when reopening.
+  static QuizWord? closestContrast(QuizWord target, Iterable<QuizWord> deck) {
+    if (!_validWord(target)) return null;
+    final spelling = target.spelling.trim().toLowerCase();
+    final meaning = target.meaning.trim().toLowerCase();
+    final pos = target.partOfSpeech.trim().toLowerCase();
+    var highest = -1;
+    QuizWord? best;
+    for (final word in deck) {
+      final other = word.spelling.trim().toLowerCase();
+      if (word.id == target.id ||
+          word.categoryId != target.categoryId ||
+          !_validWord(word) ||
+          spelling == other ||
+          meaning == word.meaning.trim().toLowerCase()) {
+        continue;
+      }
+      var prefix = 0;
+      while (prefix < spelling.length &&
+          prefix < other.length &&
+          spelling[prefix] == other[prefix]) {
+        prefix++;
+      }
+      final score =
+          prefix +
+          (pos.isNotEmpty && pos == word.partOfSpeech.trim().toLowerCase()
+              ? 121
+              : 0);
+      if (score > highest ||
+          (score == highest && word.id.compareTo(best!.id) < 0)) {
+        highest = score;
+        best = word;
+      }
+    }
+    return best;
+  }
+
   bool sameAs(ReviewLadderPair other) =>
       reviewAttemptId == other.reviewAttemptId &&
       categoryName == other.categoryName &&
@@ -80,9 +118,20 @@ final class ReviewLadderRound {
     return round;
   }
 
-  static const typedPrompt = 'Meet me at the ____ tomorrow.';
-  static const typedTranslation = 'พรุ่งนี้ไปเจอกันที่สถานี';
-  static const completedSentence = 'Meet me at the station tomorrow.';
+  // Retain the authored prompt for its original sense. User-created words
+  // use their own gloss without inventing an English usage example.
+  bool get _hasStationExample =>
+      pair.target.spelling.trim().toLowerCase() == 'station' &&
+      pair.target.meaning.trim() == 'สถานี' &&
+      pair.target.partOfSpeech.trim().toLowerCase() == 'noun';
+  String get typedPrompt => _hasStationExample
+      ? 'Meet me at the ____ tomorrow.'
+      : 'คำว่า ____ หมายถึง “${pair.target.meaning}”';
+  String get typedTranslation => _hasStationExample
+      ? 'พรุ่งนี้ไปเจอกันที่สถานี'
+      : 'เติมคำภาษาอังกฤษจากความหมาย';
+  String get completedSentence =>
+      typedPrompt.replaceFirst('____', pair.target.spelling);
 
   final String sessionId;
   final ReviewLadderPair pair;
@@ -335,8 +384,7 @@ void _validateRound(ReviewLadderRound round) {
       !_validText(pair.categoryName, 80) ||
       pair.target.categoryId != pair.contrast.categoryId ||
       pair.target.id == pair.contrast.id ||
-      !_validWord(pair.target, 'station', 'สถานี') ||
-      !_validWord(pair.contrast, 'platform', 'ชานชาลา')) {
+      ReviewLadderPair.closestContrast(pair.target, [pair.contrast]) == null) {
     throw const FormatException('Invalid review ladder pair');
   }
 
@@ -393,16 +441,14 @@ bool _sameWord(QuizWord left, QuizWord right) =>
     left.partOfSpeech == right.partOfSpeech &&
     left.localRevision == right.localRevision;
 
-bool _validWord(QuizWord word, String spelling, String meaning) =>
+bool _validWord(QuizWord word) =>
     _validId(word.id) &&
     _validId(word.categoryId) &&
     word.localRevision > 0 &&
     _validText(word.spelling, 120) &&
     _validText(word.meaning, 500) &&
-    _validText(word.partOfSpeech, 60) &&
-    word.spelling.trim().toLowerCase() == spelling &&
-    word.meaning.trim() == meaning &&
-    word.partOfSpeech.trim().toLowerCase() == 'noun';
+    word.partOfSpeech.length <= 60 &&
+    !_controlCharacters.hasMatch(word.partOfSpeech);
 
 bool _validOption(int option) => option == 0 || option == 1;
 

@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vocab_learning_app/config/m3_theme.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
 import 'package:vocab_learning_app/features/vocabulary/application/vocabulary_use_cases.dart';
@@ -30,6 +31,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
       final database = AppDatabase(NativeDatabase.memory());
       int sequence = 0;
@@ -51,8 +54,21 @@ void main() {
         final category = (await tester.runAsync(
           () => vocabulary.createCategory('ชุดการเดินทาง'),
         ))!;
+        await tester.runAsync(() async {
+          final source = await vocabulary.createCategory('คำต้นฉบับ');
+          await vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: source.id,
+              spelling: 'train',
+              meaning: 'รถไฟ',
+              partOfSpeech: 'noun',
+            ),
+          );
+        });
         await tester.pumpWidget(
           MaterialApp(
+            themeMode: ThemeMode.system,
+            darkTheme: M3Theme.darkTheme,
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
                 context,
@@ -69,6 +85,15 @@ void main() {
           const ValueKey('crossword-cell-1'),
         );
         await _tap(tester, firstRowSecondCell);
+        final theme = Theme.of(tester.element(firstRowSecondCell));
+        expect(theme.brightness, Brightness.light);
+        expect(theme.scaffoldBackgroundColor, const Color(0xFFFBFBFE));
+        expect(theme.colorScheme.surface, const Color(0xFFFBFBFE));
+        expect(theme.colorScheme.primary, const Color(0xFF3942AD));
+        expect(theme.colorScheme.secondary, const Color(0xFF0E8176));
+        expect(theme.colorScheme.tertiary, const Color(0xFFD98213));
+        expect(theme.colorScheme.error, const Color(0xFFB3261E));
+        expect(theme.colorScheme.onSurface, const Color(0xFF1F2441));
         tester.view.viewInsets = const FakeViewPadding(bottom: 290);
         await tester.pump();
         final input = find.byKey(const ValueKey('crossword-letter-input'));
@@ -116,12 +141,66 @@ void main() {
         await _waitFor(tester, find.text('เก็บคำในคลังแล้ว'));
 
         final saved = (await tester.runAsync(
-          () => database.select(database.vocabularyWords).getSingle(),
+          () => (database.select(
+            database.vocabularyWords,
+          )..where((row) => row.categoryId.equals(category.id))).getSingle(),
         ))!;
         expect(saved.ownerId, category.ownerId);
         expect(saved.categoryId, category.id);
         expect(saved.spelling, 'train');
         expect(saved.meaning, 'รถไฟ');
+        expect(tester.takeException(), isNull);
+
+        // A new round resamples the real library, including the crossing word.
+        await tester.runAsync(
+          () => vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: category.id,
+              spelling: 'trail',
+              meaning: 'เส้นทาง',
+              partOfSpeech: 'noun',
+            ),
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CrosswordScreen(
+              key: const ValueKey('crossing-round'),
+              vocabulary: vocabulary,
+              expectedOwnerId: category.ownerId,
+            ),
+          ),
+        );
+        await _tap(tester, find.widgetWithText(ChoiceChip, 'แนวตั้ง'));
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'แนวตั้ง'))
+              .selected,
+          isTrue,
+        );
+        await _tap(tester, find.widgetWithText(ChoiceChip, 'แนวนอน'));
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'แนวนอน'))
+              .selected,
+          isTrue,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CrosswordScreen(
+              vocabulary: vocabulary,
+              expectedOwnerId: 'different-synthetic-owner',
+            ),
+          ),
+        );
+        await _waitFor(
+          tester,
+          find.text('อ่านคลังคำศัพท์ไม่สำเร็จ กรุณาเปิดเกมใหม่'),
+        );
+        expect(
+          find.byKey(const ValueKey('crossword-letter-input')),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

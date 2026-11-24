@@ -12,6 +12,7 @@ import 'boss_battle_screen.dart';
 import 'crossword_screen.dart';
 import 'due_matching_screen.dart';
 import 'quiz_screen.dart';
+import 'sentence_scramble_screen.dart';
 import 'select_category_for_quiz.dart';
 
 class WordGamesScreen extends StatefulWidget {
@@ -86,14 +87,22 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
                   selector,
                   AppPage<void>(
                     name: 'learning/word-games/${kind.name}',
-                    builder: (_) => QuizScreen(
-                      categoryId: category.id,
-                      categoryName: category.name,
-                      expectedOwnerId: owner.id,
-                      promptKind: kind,
-                      featureRegistry: widget.featureRegistry,
-                      returnLabel: 'เลือกเกมอื่น',
-                    ),
+                    builder: (_) => kind == QuizPromptKind.sentenceScramble
+                        ? SentenceScrambleScreen.fromCategory(
+                            categoryId: category.id,
+                            categoryName: category.name,
+                            expectedOwnerId: owner.id,
+                            returnLabel: 'เลือกเกมอื่น',
+                            featureRegistry: widget.featureRegistry,
+                          )
+                        : QuizScreen(
+                            categoryId: category.id,
+                            categoryName: category.name,
+                            expectedOwnerId: owner.id,
+                            promptKind: kind,
+                            featureRegistry: widget.featureRegistry,
+                            returnLabel: 'เลือกเกมอื่น',
+                          ),
                   ),
                   replace: true,
                 );
@@ -194,7 +203,9 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final scope = AppDependenciesScope.maybeOf(context);
     final available = _available(scope);
     return Scaffold(
@@ -246,7 +257,7 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
                 ListTile(
                   leading: const Icon(Icons.grid_on),
                   title: const Text('อักษรไขว้'),
-                  subtitle: const Text('เติมคำอังกฤษจากคำใบ้ในตาราง 5 × 5'),
+                  subtitle: const Text('เติมคำจากคลังของคุณในตาราง 8 × 8'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _opening ? null : _openCrossword,
                 ),
