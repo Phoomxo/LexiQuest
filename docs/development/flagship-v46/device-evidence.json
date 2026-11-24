@@ -1,0 +1,376 @@
+{
+  "device": "LexiQuest_Synthetic_API35",
+  "upgrade_tables_unchanged": 39,
+  "post_action_reopen_tables_unchanged": 39,
+  "schema": 27,
+  "quick_check": "ok",
+  "fixture_fingerprints": {
+    "vocabulary": "876e890b24e2e70b5d2882779642190dbd4e35a24f7e26436e0aeb7e376421b5",
+    "scanner": "e0b9381848cb63f88fa065b2cce08c6da4c1782ab5961ad5c4ddc11b7fe46888",
+    "assessments": "daf88c1f8a69bc9ea6cd00e0b2e3227cc7baa80eb4b750c96397862bb5c5a730",
+    "quiz": "8bb5828a325c837b490b2d83b9e04c3430f0ed42f1014db8d2c8fc23e7be4609",
+    "quest": "217c5ce7048fada75d704a5f51c2716f0c801547c720a3d61beb6eb04e6bf37c"
+  },
+  "bookmarks_before": [
+    [
+      "apple",
+      0
+    ],
+    [
+      "book",
+      0
+    ],
+    [
+      "chair",
+      0
+    ],
+    [
+      "dog",
+      0
+    ],
+    [
+      "luggage",
+      0
+    ],
+    [
+      "platform",
+      0
+    ],
+    [
+      "receipt",
+      0
+    ],
+    [
+      "ticket",
+      0
+    ],
+    [
+      "train",
+      0
+    ],
+    [
+      "water bottle",
+      0
+    ]
+  ],
+  "bookmarks_after": [
+    [
+      "apple",
+      0
+    ],
+    [
+      "book",
+      0
+    ],
+    [
+      "chair",
+      0
+    ],
+    [
+      "dog",
+      0
+    ],
+    [
+      "luggage",
+      0
+    ],
+    [
+      "platform",
+      0
+    ],
+    [
+      "receipt",
+      1
+    ],
+    [
+      "ticket",
+      1
+    ],
+    [
+      "train",
+      0
+    ],
+    [
+      "water bottle",
+      0
+    ]
+  ],
+  "cefr_events_after": [
+    [
+      "cefr:51d9739f0d81d3a25c6816e7eea59d06d981c4760c86880447543e1510681986",
+      "completed",
+      1
+    ]
+  ],
+  "care_before": [
+    [
+      "review",
+      4
+    ]
+  ],
+  "care_after": [
+    [
+      "brush",
+      1
+    ],
+    [
+      "feed",
+      1
+    ],
+    [
+      "review",
+      8
+    ]
+  ],
+  "v46_sessions": [
+    [
+      "dictationPractice",
+      "completed",
+      0,
+      0,
+      null,
+      "{\"v\":1,\"solved\":1,\"total\":1}"
+    ],
+    [
+      "quiz",
+      "active",
+      0,
+      0,
+      null,
+      null
+    ],
+    [
+      "quiz",
+      "active",
+      0,
+      0,
+      null,
+      "{\"v\":1,\"revision\":0,\"slot\":0,\"phase\":\"awaitingAnswer\",\"lastAttemptId\":null,\"activeResponseMs\":0}"
+    ],
+    [
+      "quiz",
+      "active",
+      0,
+      0,
+      null,
+      null
+    ],
+    [
+      "sentenceScramble",
+      "active",
+      0,
+      0,
+      null,
+      "{\"v\":1,\"revision\":0,\"slot\":0,\"phase\":\"awaitingAnswer\",\"lastAttemptId\":null,\"activeResponseMs\":0}"
+    ],
+    [
+      "weaknessPractice",
+      "completed",
+      1,
+      0,
+      100,
+      "{\"v\":1,\"revision\":2,\"slot\":0,\"phase\":\"finished\",\"lastAttemptId\":\"attempt:2e18ab0d-a7ba-42e3-932c-7340fab503e0\",\"activeResponseMs\":6786}"
+    ],
+    [
+      "sourcePractice",
+      "completed",
+      3,
+      1,
+      75,
+      null
+    ],
+    [
+      "arcadeBossSpelling",
+      "completed",
+      0,
+      0,
+      null,
+      "{\"v\":1,\"solved\":3,\"total\":3}"
+    ],
+    [
+      "arcadeCrossword",
+      "completed",
+      0,
+      0,
+      null,
+      "{\"v\":1,\"solved\":5,\"total\":5}"
+    ],
+    [
+      "ghostDuel",
+      "completed",
+      2,
+      0,
+      100,
+      null
+    ],
+    [
+      "dueMatching",
+      "completed",
+      4,
+      0,
+      100,
+      null
+    ]
+  ],
+  "v46_answers": [
+    [
+      "weaknessPractice",
+      "meaningChoice",
+      "luggage",
+      1,
+      null
+    ],
+    [
+      "sourcePractice",
+      "srsRecall",
+      "luggage",
+      0,
+      "learner:self-rating:v2:again"
+    ],
+    [
+      "sourcePractice",
+      "srsRecall",
+      "ticket",
+      1,
+      "learner:self-rating:v2:hard"
+    ],
+    [
+      "sourcePractice",
+      "srsRecall",
+      "platform",
+      1,
+      "learner:self-rating:v2:good"
+    ],
+    [
+      "sourcePractice",
+      "srsRecall",
+      "receipt",
+      1,
+      "learner:self-rating:v2:easy"
+    ],
+    [
+      "ghostDuel",
+      "ghostSpelling",
+      "luggage",
+      1,
+      "local:ghost-duel:v1"
+    ],
+    [
+      "ghostDuel",
+      "ghostSpelling",
+      "dog",
+      1,
+      "local:ghost-duel:v1"
+    ],
+    [
+      "dueMatching",
+      "meaningChoice",
+      "luggage",
+      1,
+      null
+    ],
+    [
+      "dueMatching",
+      "meaningChoice",
+      "ticket",
+      1,
+      null
+    ],
+    [
+      "dueMatching",
+      "meaningChoice",
+      "dog",
+      1,
+      null
+    ],
+    [
+      "dueMatching",
+      "meaningChoice",
+      "train",
+      1,
+      null
+    ]
+  ],
+  "photo_sha256_v45_v46": {
+    "1": [
+      "8576e55093a362f0273a055a7451ee2dbc45677baa7b10b8b93593e76a7fa199",
+      "dd9a2768252c7489096980bf14e3de28679126aab1267381122ed0d6c5562360"
+    ],
+    "2": [
+      "884673c593e1a03e7e3013f75929e655e57abd863f5dd21d233476ce5968cf70",
+      "0fbe9db12b21a51a06b6f55d33c3751f6c9a658f83dcc3799aa6ac17c265d702"
+    ],
+    "3": [
+      "717e1669bcbe4afecd84be6482777c55c6537ef6a31e3fa49b74a1b04c985944",
+      "1f516bf3d90edd98fb5c066e6274b32ad778a09c2df25d49faab811d80ec07a2"
+    ],
+    "4": [
+      "27d7b29516482fa20ada12d45fe447a3278aacbdbbf5ebf3f9b0a9712b67b788",
+      "71a49979e4d94cfe8ff2526f6c1761df0da02b747ba36a9af7ae4bfd8246105e"
+    ],
+    "5": [
+      "9bed655e2ad0bf67b5283441d2aa63f76f40e84b4360c8bb9a261d63e9c685d8",
+      "163f88331ad13882a7d33c46f052a611100079362f3602f47d8cd531c7ee99f7"
+    ],
+    "6": [
+      "624cdcce31545ee533cd466be543cbfa33bf0256ddec0e6b45dc1401ba6166f1",
+      "cfe2db50c61db8bab7532fa2a4b07d87749101c7917b3055b1150afd96267f95"
+    ],
+    "7": [
+      "278f6caad96855e6afced6db88925940048d9c4e844d6a312f6eb4dd4889793b",
+      "000de4286e96bb92b0dff269e28dcdb52bc801c4a9b8cde365aeeb86859b3f92"
+    ],
+    "8": [
+      "d9d330f50bc9a2ec83fe5e974d21ce6eaf3a261e39dc40f39951b7e9b3c11e7e",
+      "6871eb9fa1eab2e27f1b68159ed02b9bdab12ec6eb9fde85b46362fcab6f6428"
+    ],
+    "9": [
+      "b29d05f7ebf587c7bfea61b8308d9d1ff70afed9ab6a6bfb8540ca5aef6ddd39",
+      "4932cd2fe89ac67b3d5a43fefff4fca9b076dc34348424be86e660b1526991c4"
+    ],
+    "10": [
+      "688767fb3d4a7f23a712d9d07dd9b2ee7c4a624c8aaa66ca45249c673d5dfe3b",
+      "bfbe9d603ef68859b13355327320c96eefb49c05563484fdf8acb4c168ec45f8"
+    ],
+    "11": [
+      "602760a36067f96b66737e3460b814429afb5389434ed6c5951ac4ca18393a2a",
+      "f505eabe0d3e634175090b726537d8c0cd58412884110d51d5a1e2f697f1f740"
+    ],
+    "12": [
+      "1b18364216ae38e128fad632e67b45e11eddcb320577002f0ff5016a2cf2c36a",
+      "7ec239c7e574fa5b1bed6770f13e0f281a8f608ec01407001afb09434e60b065"
+    ],
+    "13": [
+      "a3609f5495308bd291b966eb2b32d88b450f1c1a9229370fab71aefdc80b03a9",
+      "2f741c09b3db86ff9891d61fba39173d599d5fc47ae0a36bbbd1a3409cd80c15"
+    ],
+    "14": [
+      "42d518ebd2af9db20886bf153ef8e469ee22f4d8fb9c94cb66909a0e03a01650",
+      "831ad4442742477084e23ca3b174d5ba1aebb95616e8608c281683f14bb87ecd"
+    ],
+    "15": [
+      "8e4d5b63e7b8017899db141a34fba831c3102d12cc2fed1495933c4af223207f",
+      "db0daf31ba371c2ac730a689b50ed9970ab3810a75a33a5aae1a79ce00042690"
+    ],
+    "16": [
+      "bf05cc3df149e26c61c70cbe1bd0492ac2259a29a214f78877c42cb0d4f9cf12",
+      "6f24d596724be5672a29d256710a7a8c6c51571d3673a54dca863731462137d5"
+    ],
+    "17": [
+      "c1d5811da40616059fc3ac47a68394a3641d260bed12019e0d1fca99ffb9c24b",
+      "2e86f38aa3894ad51fe0f2822e530feea145c305bba8af97e8a3315a15b7619d"
+    ],
+    "18": [
+      "8f2684232a99cc5a1c90255b05d4fecf6fd94d55c3ccd0d735ad92d679f73396",
+      "e3197db17f87871b883939528425143628516d3d94ff888c47f6500023799cf9"
+    ],
+    "19": [
+      "0ab9a5e64a07efdbf7fed9ba6284b9c4322be334fe9344386e9a99f618f09a6e",
+      "7bdec63f118b43b58d162bef9dec6f11ae8511d0e7ff19f6b16776bcb7e4165a"
+    ],
+    "20": [
+      "8d1839f97882755f9da8e3250f3bcdef2fff4ab3104b2adf308f2a5c80e05ae2",
+      "159c2b01d201842a5836773137c4b26dd4be7331ff2de5e6e665a3c1bf9cfa05"
+    ]
+  }
+}

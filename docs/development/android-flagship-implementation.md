@@ -143,3 +143,15 @@ The post-game snapshot and the cold-reopen snapshot matched across all 39 tables
 The canonical checkout passed `flutter analyze --no-pub` and all 2,518 Flutter tests in 10m23s. All 370 committed build inputs matched their Git archive after compilation. The comparison uses the original blueprint crops and live emulator captures. Differences in screen height, artwork and synthetic exercise content remain visible. The emulator was left at Home.
 
 [Master blueprint, build 44 and build 45 comparison](flagship-v45-blueprint-comparison.png). Detailed SQLite fingerprints, gameplay captures, APK, signature and logs are under `build/flagship-v45-device/`.
+
+## Android 15 · 20-screen blueprint · build 46
+
+The final build uses committed `main` at `1103a244`. The feature changes include the login layout that was previously in the working directory. The build archive uses the committed Android navigation shell. The field configuration uses the local Drift backend with cloud sync disabled.
+
+The [screen-by-screen verification record](flagship-v46/README.md) identifies the data source and interaction for each screen. Screen 08 can reopen a completed dictation for the same owned word. Screens 11 and 12 share an owner-checked local vocabulary lookup and bookmark action. Marking a CEFR article complete persists the reading event and progress. Retrying an acknowledged speech answer completes its original session without inserting another scored attempt.
+
+The initial 45→46 installation at `f2c12e28` preserved all 39 table fingerprints. Regression testing exposed overflow in the Mastery chart at 200% text, and the first 320×640 map capture showed only A1 above the fold. The chart now wraps its endpoint labels, and the map opens with A1, A2 and B1 visible. Its review and assessment actions are available by expanding the activity summary. The focused chart and share journeys passed 32/32, and the map journeys passed 6/6.
+
+The corrected version 46 was installed in place on the same guest. Its installed APK matched SHA-256 `ed5a38a99dcb239a70fd429c1c183599b3ce70fbc537b299289f34312bb90083`. All 372 archived app inputs matched after compilation. APK Signature Scheme v2 and the pinned LiteRT check passed. The original `firstInstallTime` of `2026-11-24 10:19:41` and the logical SHA-256 digests of all 39 tables also survived this installation. Build provenance, final signature checks and regression logs are in `build/flagship-v46-device/r3/`.
+
+The full regression used the committed source, tests, Windows goldens and lockfile in the build archive. `flutter analyze --no-pub` completed with zero issues. `flutter test --no-pub --reporter expanded` passed all 2,530 tests in 10m55s. The native runtime verifier and its local contract suite also passed.
