@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config/m3_theme.dart';
 import '../features/device_model/application/model_benchmark.dart';
@@ -38,6 +39,8 @@ class ObjectScannerScreen extends StatefulWidget {
 
 class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     with WidgetsBindingObserver {
+  static const _viewfinderSurface = Color(0xFF0D1322);
+  final _panelScroll = ScrollController(keepScrollOffset: false);
   ObjectScannerController? _scanner;
   late final VoiceUseCases _voice;
   bool _ownsVoice = false;
@@ -61,7 +64,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _voice = widget.voice ?? VoiceUseCases.createDefault();
+    _voice = widget.voice ?? VoiceUseCases.createScanner();
     _ownsVoice = widget.voice == null;
   }
 
@@ -132,6 +135,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   Future<void> _capture() async {
     final scanner = _scanner;
     if (scanner == null || _capturing || _saving || _editingManual) return;
+    if (_result?.vocabulary != null) _voice.stop().ignore();
     final cancellation = ModelCancellation();
     _cancellation = cancellation;
     setState(() {
@@ -145,7 +149,13 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
       final result = await scanner.captureAndClassify(
         cancellation: cancellation,
       );
-      if (mounted) setState(() => _result = result);
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() => _result = result);
+      if (result.vocabulary case final vocabulary?) {
+        Future<void>.sync(
+          () => _voice.prepare(_scannerVoiceRequest(vocabulary.englishWord)),
+        ).ignore();
+      }
     } on CameraPracticeException catch (error) {
       if (mounted) {
         setState(() {
@@ -266,18 +276,18 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
         Navigator.of(context).pop<VocabularyWord>(word);
       }
     } on VocabularyNotFoundFailure {
-      if (mounted) {
-        setState(
-          () => _error = 'บัญชีหรือชุดคำเปลี่ยนแล้ว กรุณากลับไปเลือกชุดใหม่',
-        );
-      }
+      _showSaveFailure('บัญชีหรือชุดคำเปลี่ยนแล้ว กรุณากลับไปเลือกชุดใหม่');
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'บันทึกคำศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง');
-      }
+      _showSaveFailure('บันทึกคำศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _showSaveFailure(String message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    if (_panelScroll.hasClients) _panelScroll.jumpTo(0);
   }
 
   Future<void> _correctManually() async {
@@ -286,17 +296,32 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     final vocabulary = dependencies?.vocabulary;
     final scanner = _scanner;
     final result = _result;
-    final categoryId = widget.targetCategoryId;
+    var categoryId = widget.targetCategoryId;
     final ownerId = _expectedOwnerId;
     if (dependencies == null ||
         vocabulary == null ||
         scanner == null ||
-        categoryId == null ||
         ownerId == null ||
         (result == null &&
             _captureFailure != CameraFailureCode.noConfidentMatch)) {
       return;
     }
+    if (categoryId == null) {
+      final categories = await vocabulary.watchCategories().first;
+      if (categories.isNotEmpty) {
+        categoryId = categories.first.id;
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('กรุณาสร้างชุดคำศัพท์ในคลังคำก่อนเพิ่มคำใหม่'),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    final targetId = categoryId;
     setState(() {
       _editingManual = true;
       _error = null;
@@ -305,7 +330,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
       await _requireManualContext(
         dependencies,
         result,
-        categoryId,
+        targetId,
         ownerId,
         scanner,
       );
@@ -318,13 +343,13 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
       await _requireManualContext(
         dependencies,
         result,
-        categoryId,
+        targetId,
         ownerId,
         scanner,
       );
       if (!mounted) return;
       final draft = CreateWordCommand(
-        categoryId: categoryId,
+        categoryId: targetId,
         spelling:
             result?.vocabulary?.englishWord ?? result?.primary.label ?? '',
         meaning: '',
@@ -336,7 +361,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
         AppPage<VocabularyWord>(
           name: 'vocabulary/camera-manual-correction',
           builder: (_) => AddWordScreen(
-            categoryId: categoryId,
+            categoryId: targetId,
             categoryName: widget.targetCategoryName,
             vocabulary: vocabulary,
             expectedOwnerId: ownerId,
@@ -347,12 +372,12 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
       await _requireManualContext(
         dependencies,
         result,
-        categoryId,
+        targetId,
         ownerId,
         scanner,
       );
       if (saved != null) {
-        if (saved.categoryId != categoryId || saved.ownerId != ownerId) {
+        if (saved.categoryId != targetId || saved.ownerId != ownerId) {
           throw const VocabularyNotFoundFailure();
         }
         if (!mounted) return;
@@ -367,7 +392,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
       await _requireManualContext(
         dependencies,
         result,
-        categoryId,
+        targetId,
         ownerId,
         scanner,
       );
@@ -402,7 +427,8 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
         identical(AppDependenciesScope.maybeOf(context), dependencies) &&
         identical(_result, result) &&
         identical(_scanner, scanner) &&
-        widget.targetCategoryId == categoryId &&
+        (widget.targetCategoryId == null ||
+            widget.targetCategoryId == categoryId) &&
         _expectedOwnerId == ownerId;
     final owners = dependencies.localOwners;
     if (!current() || owners == null) throw const VocabularyNotFoundFailure();
@@ -412,21 +438,33 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     }
   }
 
+  VoiceRequest _scannerVoiceRequest(String text) => VoiceRequest.create(
+    text: text,
+    language: 'en',
+    voiceId: 'device-default',
+    speed: 0.9,
+    mode: VoiceMode.practice,
+    deviceOnly: true,
+    contentId: 'scanner-vocabulary',
+    contentType: 'object-scanner',
+  );
+
   Future<void> _speak(String text) async {
+    if (_editingManual) return;
+    final result = _result;
+    bool current() => mounted && !_editingManual && identical(_result, result);
     try {
-      await _voice.speak(
-        VoiceRequest.create(
-          text: text,
-          language: 'en',
-          voiceId: 'device-default',
-          speed: 0.9,
-          mode: VoiceMode.practice,
-          contentId: 'scanner:$text',
-          contentType: 'object-scanner',
-        ),
-      );
+      await _voice.speak(_scannerVoiceRequest(text));
+    } on VoiceFailure catch (failure) {
+      if (current() && failure.category != VoiceFailureCategory.cancelled) {
+        setState(() {
+          _error = failure.category == VoiceFailureCategory.modelUnavailable
+              ? 'ยังไม่มีเสียงภาษาอังกฤษออฟไลน์ ติดตั้งเสียงในตั้งค่า Android แล้วลองใหม่'
+              : 'ระบบอ่านออกเสียงไม่พร้อมใช้งาน';
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'ระบบอ่านออกเสียงไม่พร้อมใช้งาน');
+      if (current()) setState(() => _error = 'ระบบอ่านออกเสียงไม่พร้อมใช้งาน');
     }
   }
 
@@ -451,6 +489,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       _cancellation?.cancel();
+      _voice.stop().ignore();
       scanner.pause();
     }
   }
@@ -459,9 +498,10 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cancellation?.cancel();
+    _panelScroll.dispose();
     final scanner = _scanner;
     if (scanner != null) unawaited(scanner.pause());
-    _voice.stop();
+    if (!_ownsVoice) _voice.stop().ignore();
     _voice.disposeIfOwned(_ownsVoice);
     // Runtime-owned scanners are disposed by AppDependencies. Injected test
     // scanners are owned by the caller.
@@ -472,6 +512,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   Widget build(BuildContext context) {
     final scanner = _scanner;
     final result = _result;
+    final vocabulary = result?.vocabulary;
     final dependencies = AppDependenciesScope.maybeOf(context);
     final canCorrectManually =
         widget.targetCategoryId != null &&
@@ -480,157 +521,193 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
         dependencies?.vocabulary != null &&
         (result != null ||
             _captureFailure == CameraFailureCode.noConfidentMatch);
+    final preview = _ScannerViewfinder(
+      recognizedWord: vocabulary?.englishWord,
+      preview: _initializing
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: Colors.white,
+                semanticsLabel: 'กำลังเปิดกล้อง',
+              ),
+            )
+          : scanner?.isReady == true
+          ? scanner!.buildPreview()
+          : const Icon(
+              Icons.no_photography_outlined,
+              size: 48,
+              color: Colors.white70,
+            ),
+    );
     return PopScope(
       canPop: !_saving && !_editingManual,
       child: Scaffold(
+        backgroundColor: _viewfinderSurface,
         appBar: AppBar(
           toolbarHeight: M3Theme.appBarToolbarHeight(context),
-          title: M3Theme.appBarTitle(context, 'สแกนวัตถุ'),
+          centerTitle: true,
+          backgroundColor: _viewfinderSurface,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          systemOverlayStyle: SystemUiOverlayStyle.light,
+          titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+          title: const Text(
+            'สแกนวัตถุ',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
         ),
-        body: AdaptiveContentPane(
-          child: SafeArea(
-            child: ListView(
-              padding: EdgeInsets.all(
-                MediaQuery.sizeOf(context).width < 360 ? 16 : 20,
+        body: SafeArea(
+          top: false,
+          child: AdaptiveContentPane(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide =
+                    constraints.maxWidth >= 560 &&
+                    constraints.maxWidth > constraints.maxHeight * 1.25;
+                final panel = _buildPanel(
+                  context,
+                  result: result,
+                  canCorrectManually: canCorrectManually,
+                  wide: wide,
+                );
+                return Flex(
+                  direction: wide ? Axis.horizontal : Axis.vertical,
+                  children: [
+                    Expanded(flex: result != null ? 4 : 6, child: preview),
+                    Expanded(flex: result != null ? 6 : 4, child: panel),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPanel(
+    BuildContext context, {
+    required ObjectScanResult? result,
+    required bool canCorrectManually,
+    required bool wide,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final ready = _scanner?.isReady == true;
+    final vocabulary = result?.vocabulary;
+    final categoryName =
+        widget.targetCategoryName ??
+        (widget.targetCategoryId == null ? vocabulary?.category : null);
+    final canCapture = ready && !_capturing && !_saving && !_editingManual;
+    final permanentlyDenied =
+        _initializationFailure == CameraFailureCode.permissionPermanentlyDenied;
+    final captureLabel = _capturing
+        ? 'กำลังวิเคราะห์...'
+        : result == null
+        ? 'ถ่ายภาพและวิเคราะห์'
+        : 'ถ่ายใหม่';
+    final captureIcon = _capturing
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              semanticsLabel: 'กำลังวิเคราะห์ภาพ',
+            ),
+          )
+        : const Icon(Icons.camera_alt_outlined);
+    const captureKey = ValueKey<String>('object-scanner-capture-button');
+    const actionSize = Size(48, 48);
+
+    return Material(
+      color: colors.surface,
+      borderRadius: wide
+          ? const BorderRadius.horizontal(left: Radius.circular(24))
+          : const BorderRadius.vertical(top: Radius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!wide)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 10),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-              children: [
-                if (widget.targetCategoryName != null) ...[
-                  Text('เก็บในชุด ${widget.targetCategoryName}'),
-                  const SizedBox(height: 12),
-                ],
-                AspectRatio(
-                  aspectRatio: 4 / 3,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: ColoredBox(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      child: _initializing
-                          ? const Center(
-                              child: CircularProgressIndicator(
-                                semanticsLabel: 'กำลังเปิดกล้อง',
-                              ),
-                            )
-                          : scanner?.isReady ?? false
-                          ? scanner!.buildPreview()
-                          : const Center(
-                              child: Icon(
-                                Icons.no_photography_outlined,
-                                size: 64,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const ValueKey<String>('object-scanner-capture-button'),
-                  onPressed:
-                      scanner?.isReady == true &&
-                          !_capturing &&
-                          !_saving &&
-                          !_editingManual
-                      ? _capture
-                      : null,
-                  icon: _capturing
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: 'กำลังวิเคราะห์ภาพ',
-                          ),
-                        )
-                      : const Icon(Icons.camera_alt_outlined),
-                  label: Text(
-                    _capturing ? 'กำลังวิเคราะห์...' : 'ถ่ายภาพและวิเคราะห์',
-                  ),
-                ),
-                if (scanner?.isReady == true) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>(
-                      'object-scanner-benchmark-model',
-                    ),
-                    onPressed:
-                        _benchmarking || _capturing || _saving || _editingManual
-                        ? null
-                        : _benchmarkModel,
-                    icon: _benchmarking
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              semanticsLabel: 'กำลังทดสอบประสิทธิภาพโมเดล',
-                            ),
-                          )
-                        : const Icon(Icons.speed_outlined),
-                    label: Text(
-                      _benchmarking
-                          ? 'กำลังทดสอบประสิทธิภาพ…'
-                          : 'ทดสอบประสิทธิภาพบนเครื่องนี้',
-                    ),
-                  ),
-                ],
-                if (_benchmarks.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Card(
-                    key: const ValueKey<String>(
-                      'object-scanner-benchmark-result',
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('ผลทดสอบโมเดลบนเครื่องนี้'),
-                          for (final result in _benchmarks)
-                            Text(_benchmarkSummary(result)),
-                        ],
+            ),
+          Expanded(
+            child: SingleChildScrollView(
+              key: ObjectKey(result),
+              controller: _panelScroll,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error case final error?)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        key: const ValueKey<String>('object-scanner-error'),
+                        style: TextStyle(color: colors.error),
                       ),
                     ),
-                  ),
-                ],
-                if (_modelUnavailable) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    key: const ValueKey<String>(
-                      'object-scanner-download-model',
+                  if (result != null)
+                    _ScanResultDetails(
+                      result: result,
+                      onSpeak: vocabulary == null || _editingManual
+                          ? null
+                          : () => _speak(vocabulary.englishWord),
                     ),
-                    onPressed: _downloading
-                        ? () => _cancellation?.cancel()
-                        : _downloadModel,
-                    icon: Icon(_downloading ? Icons.stop : Icons.download),
-                    label: Text(
-                      _downloading
-                          ? 'ยกเลิกดาวน์โหลด'
-                          : 'ดาวน์โหลดโมเดลที่ตรวจสอบแล้ว',
+                  if (categoryName != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text('เก็บในชุด $categoryName'),
                     ),
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _error!,
-                      key: const ValueKey<String>('object-scanner-error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  if (canCorrectManually) ...[
+                    if (vocabulary == null)
+                      const Text(
+                        'ผลสแกนยังไม่ยืนยันชื่อวัตถุ คุณกรอกคำและคำแปลเองก่อนบันทึกได้',
                       ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('object-scanner-manual-correction'),
+                      onPressed: _editingManual || _saving
+                          ? null
+                          : _correctManually,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('กรอกคำเอง'),
+                      style: OutlinedButton.styleFrom(minimumSize: actionSize),
                     ),
-                  ),
-                  if (scanner != null &&
-                      scanner.isReady != true &&
-                      !_modelUnavailable) ...[
-                    const SizedBox(height: 8),
+                  ],
+                  if (_modelUnavailable)
+                    OutlinedButton.icon(
+                      key: const ValueKey<String>(
+                        'object-scanner-download-model',
+                      ),
+                      onPressed: _downloading
+                          ? () => _cancellation?.cancel()
+                          : _downloadModel,
+                      icon: Icon(_downloading ? Icons.stop : Icons.download),
+                      label: Text(
+                        _downloading
+                            ? 'ยกเลิกดาวน์โหลด'
+                            : 'ดาวน์โหลดโมเดลที่ตรวจสอบแล้ว',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: actionSize),
+                    )
+                  else if (_error != null && _scanner != null && !ready)
                     OutlinedButton.icon(
                       key: const ValueKey<String>(
                         'object-scanner-retry-camera',
                       ),
-                      onPressed:
-                          _initializationFailure ==
-                              CameraFailureCode.permissionPermanentlyDenied
+                      onPressed: permanentlyDenied
                           ? () => AppNavigator.pushPage<void>(
                               context,
                               AppPage<void>(
@@ -641,52 +718,107 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
                             )
                           : _initialize,
                       icon: Icon(
-                        _initializationFailure ==
-                                CameraFailureCode.permissionPermanentlyDenied
+                        permanentlyDenied
                             ? Icons.settings_outlined
                             : Icons.refresh,
                       ),
                       label: Text(
-                        _initializationFailure ==
-                                CameraFailureCode.permissionPermanentlyDenied
+                        permanentlyDenied
                             ? 'เปิดศูนย์สิทธิ์อุปกรณ์'
                             : 'ลองเปิดกล้องอีกครั้ง',
                       ),
+                      style: OutlinedButton.styleFrom(minimumSize: actionSize),
                     ),
-                  ],
-                ],
-                if (result != null) ...[
-                  const SizedBox(height: 16),
-                  _ResultCard(
-                    result: result,
-                    accepted: _accepted,
-                    saving: _saving,
-                    onSpeak: () => _speak(
-                      result.vocabulary?.englishWord ??
-                          (result.matchedClassification ?? result.primary)
-                              .label,
+                  if (ready)
+                    OutlinedButton.icon(
+                      key: const ValueKey<String>(
+                        'object-scanner-benchmark-model',
+                      ),
+                      onPressed:
+                          _benchmarking ||
+                              _capturing ||
+                              _saving ||
+                              _editingManual
+                          ? null
+                          : _benchmarkModel,
+                      icon: _benchmarking
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                semanticsLabel: 'กำลังทดสอบประสิทธิภาพโมเดล',
+                              ),
+                            )
+                          : const Icon(Icons.speed_outlined),
+                      label: Text(
+                        _benchmarking
+                            ? 'กำลังทดสอบประสิทธิภาพ…'
+                            : 'ทดสอบประสิทธิภาพบนเครื่องนี้',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: actionSize),
                     ),
-                    onAccept: result.vocabulary == null ? null : _accept,
-                  ),
+                  if (_benchmarks.isNotEmpty)
+                    Card(
+                      key: const ValueKey<String>(
+                        'object-scanner-benchmark-result',
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('ผลทดสอบโมเดลบนเครื่องนี้'),
+                            for (final result in _benchmarks)
+                              Text(_benchmarkSummary(result)),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
-                if (canCorrectManually) ...[
-                  const SizedBox(height: 12),
-                  const Text(
-                    'ผลสแกนยังไม่ยืนยันชื่อวัตถุ คุณกรอกคำและคำแปลเองก่อนบันทึกได้',
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (vocabulary == null)
+                  FilledButton.icon(
+                    key: captureKey,
+                    onPressed: canCapture ? _capture : null,
+                    icon: captureIcon,
+                    label: Text(captureLabel),
+                    style: FilledButton.styleFrom(minimumSize: actionSize),
+                  )
+                else ...[
+                  FilledButton.tonalIcon(
+                    key: captureKey,
+                    onPressed: canCapture ? _capture : null,
+                    icon: captureIcon,
+                    label: Text(captureLabel),
+                    style: FilledButton.styleFrom(minimumSize: actionSize),
                   ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('object-scanner-manual-correction'),
-                    onPressed: _editingManual || _saving
+                  FilledButton.icon(
+                    key: const ValueKey<String>('object-scanner-save-word'),
+                    onPressed: _accepted || _saving || _editingManual
                         ? null
-                        : _correctManually,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('กรอกคำเอง'),
+                        : _accept,
+                    icon: Icon(_accepted ? Icons.check : Icons.add),
+                    label: Text(
+                      _accepted
+                          ? 'บันทึกแล้ว'
+                          : _saving
+                          ? 'กำลังบันทึก...'
+                          : 'เพิ่มเข้าคลัง',
+                    ),
+                    style: FilledButton.styleFrom(minimumSize: actionSize),
                   ),
                 ],
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -724,20 +856,111 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   }
 }
 
-final class _ResultCard extends StatelessWidget {
-  const _ResultCard({
-    required this.result,
-    required this.accepted,
-    required this.saving,
-    required this.onSpeak,
-    required this.onAccept,
-  });
+final class _ScannerViewfinder extends StatelessWidget {
+  const _ScannerViewfinder({required this.preview, this.recognizedWord});
+
+  final Widget preview;
+  final String? recognizedWord;
+
+  @override
+  Widget build(BuildContext context) {
+    const highlight = Color(0xFF57D4FF);
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(child: preview),
+          const IgnorePointer(
+            child: CustomPaint(painter: _ViewfinderCorners()),
+          ),
+          if (recognizedWord case final word?)
+            ExcludeSemantics(
+              child: Center(
+                child: FractionallySizedBox(
+                  widthFactor: 0.76,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xDD0D1322),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: highlight),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          'ตรวจพบ $word',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.labelLarge?.copyWith(color: highlight),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _ViewfinderCorners extends CustomPainter {
+  const _ViewfinderCorners();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final frame = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: size.width * 0.74,
+      height: size.height * 0.75,
+    );
+    final leg = (frame.size.shortestSide * 0.18).clamp(0.0, 28.0).toDouble();
+    final corners = Path()
+      ..moveTo(frame.left, frame.top + leg)
+      ..lineTo(frame.left, frame.top)
+      ..lineTo(frame.left + leg, frame.top)
+      ..moveTo(frame.right - leg, frame.top)
+      ..lineTo(frame.right, frame.top)
+      ..lineTo(frame.right, frame.top + leg)
+      ..moveTo(frame.left, frame.bottom - leg)
+      ..lineTo(frame.left, frame.bottom)
+      ..lineTo(frame.left + leg, frame.bottom)
+      ..moveTo(frame.right - leg, frame.bottom)
+      ..lineTo(frame.right, frame.bottom)
+      ..lineTo(frame.right, frame.bottom - leg);
+    canvas.drawPath(
+      corners,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 6
+        ..color = Colors.black54,
+    );
+    canvas.drawPath(
+      corners,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 3
+        ..color = const Color(0xFF57D4FF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ViewfinderCorners oldDelegate) => false;
+}
+
+final class _ScanResultDetails extends StatelessWidget {
+  const _ScanResultDetails({required this.result, this.onSpeak});
 
   final ObjectScanResult result;
-  final bool accepted;
-  final bool saving;
-  final VoidCallback onSpeak;
-  final VoidCallback? onAccept;
+  final VoidCallback? onSpeak;
 
   @override
   Widget build(BuildContext context) {
@@ -746,60 +969,82 @@ final class _ResultCard extends StatelessWidget {
         result.matchedClassification ?? result.primary;
     final confidence = (displayedClassification.confidence * 100)
         .toStringAsFixed(1);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('คำศัพท์จากภาพ', style: theme.textTheme.labelMedium),
+        const SizedBox(height: 4),
+        Row(
           children: [
-            Text(
-              vocabulary?.englishWord ?? displayedClassification.label,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            if (vocabulary != null)
-              Text(
-                vocabulary.thaiTranslation,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            const SizedBox(height: 8),
-            Text('ความมั่นใจจากโมเดล: $confidence%'),
-            Text(
-              'ผลจากโมเดลสแกนวัตถุในอุปกรณ์',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (vocabulary == null) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'ยังไม่มีคำแปลที่ตรวจสอบแล้วสำหรับคำนี้ ถ้าชื่อไม่ตรงกับภาพ ลองถ่ายใหม่อีกครั้ง',
-              ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: onSpeak,
-                  icon: const Icon(Icons.volume_up_outlined),
-                  label: const Text('ฟังเสียง'),
-                ),
-                if (onAccept != null)
-                  FilledButton.icon(
-                    onPressed: accepted || saving ? null : onAccept,
-                    icon: Icon(accepted ? Icons.check : Icons.add),
-                    label: Text(
-                      accepted
-                          ? 'บันทึกแล้ว'
-                          : saving
-                          ? 'กำลังบันทึก...'
-                          : 'เพิ่มเข้าคลัง',
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    vocabulary?.englishWord ?? displayedClassification.label,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-              ],
+                  if (vocabulary != null &&
+                      vocabulary.phonetic.trim().isNotEmpty)
+                    Text(
+                      vocabulary.phonetic,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                ],
+              ),
             ),
+            if (vocabulary != null) ...[
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: onSpeak,
+                icon: const Icon(Icons.volume_up_outlined),
+                label: const Text('ฟังเสียง'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+              ),
+            ],
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        if (vocabulary != null)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              border: Border.all(color: colors.outlineVariant),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('ความหมาย', style: theme.textTheme.labelMedium),
+                  Text(
+                    vocabulary.thaiTranslation,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          const Text(
+            'ยังไม่มีคำแปลที่ตรวจสอบแล้วสำหรับคำนี้ ถ้าชื่อไม่ตรงกับภาพ ลองถ่ายใหม่อีกครั้ง',
+          ),
+        const SizedBox(height: 8),
+        Text(
+          'ความมั่นใจจากโมเดล: $confidence%',
+          style: theme.textTheme.bodySmall,
+        ),
+        Text('ผลจากโมเดลสแกนวัตถุในอุปกรณ์', style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+      ],
     );
   }
 }

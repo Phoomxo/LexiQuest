@@ -20,8 +20,12 @@ abstract interface class NativeTtsAdapter {
   Future<void> stop();
 }
 
+abstract interface class OfflineTtsAdapter implements NativeTtsAdapter {
+  Future<void> selectOfflineVoice(String language);
+}
+
 /// Production [NativeTtsAdapter] backed by an injected-or-default [FlutterTts].
-final class FlutterTtsAdapter implements NativeTtsAdapter {
+final class FlutterTtsAdapter implements OfflineTtsAdapter {
   FlutterTtsAdapter({FlutterTts? flutterTts, this.awaitCompletion = false})
     : _flutterTts = flutterTts ?? FlutterTts();
 
@@ -31,12 +35,49 @@ final class FlutterTtsAdapter implements NativeTtsAdapter {
 
   @override
   Future<void> setLanguage(String language) async {
+    await _prepareSpeech();
+    _requireAccepted(await _flutterTts.setLanguage(language));
+  }
+
+  Future<void> _prepareSpeech() async {
     if (_pendingStop case final pending?) {
       await pending.timeout(const Duration(seconds: 5));
     }
     // Set the plugin's shared mode before the provider checks cancellation.
     await _flutterTts.awaitSpeakCompletion(awaitCompletion);
-    _requireAccepted(await _flutterTts.setLanguage(language));
+  }
+
+  @override
+  Future<void> selectOfflineVoice(String language) async {
+    await _prepareSpeech();
+    const timeout = Duration(seconds: 3);
+    final Object? voices = await _flutterTts.getVoices.timeout(timeout);
+    if (voices is! List) throw _offlineVoiceUnavailable;
+    final languageCode = language.split('-').first.toLowerCase();
+    Map<String, String>? selected;
+    for (final voice in voices) {
+      if (voice case {
+        'name': final String name,
+        'locale': final String locale,
+        'network_required': '0',
+        'features': final String features,
+      }) {
+        if (name.trim().isEmpty ||
+            features.split('\t').contains('notInstalled') ||
+            locale.split('-').first.toLowerCase() != languageCode) {
+          continue;
+        }
+        selected ??= {'name': name, 'locale': locale};
+        if (locale == language) {
+          selected = {'name': name, 'locale': locale};
+          break;
+        }
+      }
+    }
+    if (selected == null ||
+        await _flutterTts.setVoice(selected).timeout(timeout) != 1) {
+      throw _offlineVoiceUnavailable;
+    }
   }
 
   @override
@@ -95,6 +136,11 @@ const _nativeSynthesisFailure = VoiceFailure(
   message: 'On-device speech synthesis failed.',
 );
 
+const _offlineVoiceUnavailable = VoiceFailure(
+  category: VoiceFailureCategory.modelUnavailable,
+  message: 'No installed offline voice is available for this request.',
+);
+
 const _nativePlaybackFailure = VoiceFailure(
   category: VoiceFailureCategory.playback,
   message: 'On-device speech playback failed.',
@@ -113,7 +159,14 @@ final class NativeTtsProvider implements VoiceProvider {
   Future<VoicePlaybackResult> speak(VoiceRequest request) async {
     final generation = _stopGeneration;
     try {
-      await _adapter.setLanguage(_languageTagFor(request.language));
+      final language = _languageTagFor(request.language);
+      if (request.deviceOnly) {
+        final adapter = _adapter;
+        if (adapter is! OfflineTtsAdapter) throw _offlineVoiceUnavailable;
+        await adapter.selectOfflineVoice(language);
+      } else {
+        await _adapter.setLanguage(language);
+      }
       _requireCurrent(generation);
       await _adapter.setSpeechRate(request.speed / 2);
       _requireCurrent(generation);
@@ -129,6 +182,10 @@ final class NativeTtsProvider implements VoiceProvider {
         usedFallback: false,
         cacheHit: false,
       );
+    } on VoiceFailure catch (failure) {
+      _requireCurrent(generation);
+      if (identical(failure, _offlineVoiceUnavailable)) rethrow;
+      throw _nativeSynthesisFailure;
     } on Object {
       if (generation != _stopGeneration) {
         throw _nativeCancelled;

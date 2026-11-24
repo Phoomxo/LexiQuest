@@ -25,17 +25,19 @@ import 'package:vocab_learning_app/services/object_vocabulary_database.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 import 'package:vocab_learning_app/voice/voice_models.dart';
 import 'package:vocab_learning_app/features/voice/application/voice_use_cases.dart';
-import 'package:vocab_learning_app/voice/voice_provider.dart';
+import 'package:vocab_learning_app/voice/scanner_voice_provider.dart';
 
 void main() {
   Future<void> openSelectedSetScanner(
     WidgetTester tester,
     _FakeScanner scanner, {
     AppDependencies? dependencies,
+    _FakeVoice? voice,
     String categoryId = 'category:travel',
     String categoryName = 'ชุดทดสอบ',
+    Size surfaceSize = const Size(800, 1200),
   }) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    await tester.binding.setSurfaceSize(surfaceSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = MaterialApp(
       home: Builder(
@@ -46,7 +48,7 @@ void main() {
                 MaterialPageRoute<VocabularyWord>(
                   builder: (_) => ObjectScannerScreen(
                     scanner: scanner,
-                    voice: VoiceUseCases(_FakeVoice()),
+                    voice: VoiceUseCases(voice ?? _FakeVoice()),
                     targetCategoryId: categoryId,
                     targetCategoryName: categoryName,
                   ),
@@ -178,11 +180,13 @@ void main() {
     'unmapped scan opens an editable draft and saves only the selected set',
     (tester) async {
       final fixture = (await tester.runAsync(manualFixture))!;
+      final voice = _FakeVoice();
       try {
         await openSelectedSetScanner(
           tester,
           fixture.scanner,
           dependencies: fixture.dependencies,
+          voice: voice,
           categoryId: fixture.categoryA,
           categoryName: 'ชุด A',
         );
@@ -238,6 +242,7 @@ void main() {
         expect(words.single.source, 'object-scanner:manualCorrection');
         expect(fixture.scanner.acceptCalls, 0);
         expect(fixture.scanner.captureResult!.vocabulary, isNull);
+        expect(voice.preparations, isEmpty);
       } finally {
         await disposeManualFixture(tester, fixture.database);
       }
@@ -585,20 +590,26 @@ void main() {
     },
   );
 
-  testWidgets('selected-set confirmation returns the saved word to its set', (
+  testWidgets('the 320 × 640 scanner saves directly to the selected set', (
     tester,
   ) async {
     final scanner = _FakeScanner();
-    await openSelectedSetScanner(tester, scanner);
+    const viewport = Size(320, 640);
+    await openSelectedSetScanner(tester, scanner, surfaceSize: viewport);
 
     expect(find.text('เก็บในชุด ชุดทดสอบ'), findsOneWidget);
-    await tester.tap(find.text('เพิ่มเข้าคลัง'));
+    final save = find.widgetWithText(FilledButton, 'เพิ่มเข้าคลัง');
+    expect(save.hitTestable(), findsOneWidget);
+    expect(tester.getSize(save).height, greaterThanOrEqualTo(48));
+    expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(viewport.height));
+    await tester.tap(save);
     await tester.pumpAndSettle();
 
     expect(scanner.acceptedCategoryId, 'category:travel');
     expect(scanner.acceptCalls, 1);
     expect(find.text('กลับชุด category:travel'), findsOneWidget);
     expect(find.byType(ObjectScannerScreen), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('pending confirmation blocks repeated taps capture and Back', (
@@ -636,13 +647,22 @@ void main() {
   ) async {
     final scanner = _FakeScanner()
       ..acceptFailure = StateError('synthetic save failure');
-    await openSelectedSetScanner(tester, scanner);
+    await openSelectedSetScanner(
+      tester,
+      scanner,
+      surfaceSize: const Size(320, 640),
+    );
+    final detailsPanel = find.byType(SingleChildScrollView);
+    await tester.drag(detailsPanel, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final panelScroll = tester.widget<SingleChildScrollView>(detailsPanel);
+    expect(panelScroll.controller!.offset, greaterThan(0));
     await tester.tap(find.text('เพิ่มเข้าคลัง'));
     await tester.pumpAndSettle();
 
     expect(find.text('apple'), findsOneWidget);
     expect(
-      find.text('บันทึกคำศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง'),
+      find.text('บันทึกคำศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง').hitTestable(),
       findsOneWidget,
     );
     expect(find.text('บันทึกแล้ว'), findsNothing);
@@ -732,6 +752,7 @@ void main() {
 
     expect(find.text('apple'), findsOneWidget);
     expect(find.textContaining('91.0%'), findsOneWidget);
+    expect(find.text('เก็บในชุด Food'), findsOneWidget);
     expect(find.text('ผลจากโมเดลสแกนวัตถุในอุปกรณ์'), findsOneWidget);
     expect(find.textContaining('model-v1'), findsNothing);
 
@@ -870,25 +891,35 @@ void main() {
     expect(find.text('เพิ่มเข้าคลัง'), findsOneWidget);
   });
 
-  testWidgets('releases and restores camera across app lifecycle', (
+  testWidgets('pausing stops scanner speech and releases the camera', (
     tester,
   ) async {
     final scanner = _FakeScanner();
+    final prepared = Completer<void>();
+    final voice = _FakeVoice()..pendingPreparation = prepared;
     await tester.binding.setSurfaceSize(const Size(800, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         home: ObjectScannerScreen(
           scanner: scanner,
-          voice: VoiceUseCases(_FakeVoice()),
+          voice: VoiceUseCases(voice),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('object-scanner-capture-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(voice.preparations.single.text, 'apple');
+    expect(prepared.isCompleted, isFalse);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     expect(scanner.pauseCalls, 1);
+    expect(voice.stopCalls, greaterThanOrEqualTo(1));
+    expect(prepared.isCompleted, isTrue);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
@@ -990,11 +1021,21 @@ void main() {
     expect(find.textContaining('90% ไม่เกิน'), findsNWidgets(2));
   });
 
-  for (final size in const [Size(360, 800), Size(412, 915), Size(800, 360)]) {
+  for (final size in const [
+    Size(320, 640),
+    Size(360, 800),
+    Size(412, 915),
+    Size(800, 360),
+  ]) {
     testWidgets('scanner result actions remain reachable at 2x on $size', (
       tester,
     ) async {
       final scanner = _FakeScanner();
+      final prepared = Completer<void>();
+      final voice = _FakeVoice()..pendingPreparation = prepared;
+      addTearDown(() {
+        if (!prepared.isCompleted) prepared.complete();
+      });
       tester.view
         ..physicalSize = size
         ..devicePixelRatio = 1;
@@ -1006,7 +1047,7 @@ void main() {
             data: const MediaQueryData(textScaler: TextScaler.linear(2)),
             child: ObjectScannerScreen(
               scanner: scanner,
-              voice: VoiceUseCases(_FakeVoice()),
+              voice: VoiceUseCases(voice),
             ),
           ),
         ),
@@ -1015,12 +1056,31 @@ void main() {
       final capture = find.byKey(
         const ValueKey('object-scanner-capture-button'),
       );
-      await tester.scrollUntilVisible(capture, 200);
+      expect(capture.hitTestable(), findsOneWidget);
       await tester.tap(capture);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('เพิ่มเข้าคลัง'), 200);
+      expect(voice.preparations.single.text, 'apple');
+      expect(voice.preparations.single.deviceOnly, isTrue);
+      expect(voice.requests, isEmpty);
+      final save = find.widgetWithText(FilledButton, 'เพิ่มเข้าคลัง');
+      expect(save.hitTestable(), findsOneWidget);
+      expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(size.height));
 
       expect(find.text('ฟังเสียง'), findsOneWidget);
+      final speak = find.widgetWithText(OutlinedButton, 'ฟังเสียง');
+      await tester.ensureVisible(speak);
+      await tester.pumpAndSettle();
+      await tester.tap(speak.hitTestable());
+      await tester.pump();
+      expect(voice.requests.single.deviceOnly, isTrue);
+      expect(voice.requests.single.text, 'apple');
+      expect(voice.requests.single.contentId, 'scanner-vocabulary');
+      expect(
+        voice.requests.single.language,
+        voice.preparations.single.language,
+      );
+      expect(voice.requests.single.speed, voice.preparations.single.speed);
+      expect(prepared.isCompleted, isFalse);
       expect(find.text('เพิ่มเข้าคลัง'), findsOneWidget);
       final title = find.text('สแกนวัตถุ');
       expect(
@@ -1271,9 +1331,21 @@ Future<void> _pumpUntilManual(WidgetTester tester, Finder finder) async {
   fail('Manual correction did not reach $finder');
 }
 
-final class _FakeVoice implements VoiceProvider {
+final class _FakeVoice implements ScannerVoicePreparer {
+  final requests = <VoiceRequest>[];
+  final preparations = <VoiceRequest>[];
+  Completer<void>? pendingPreparation;
+  int stopCalls = 0;
+
+  @override
+  Future<void> prepare(VoiceRequest request) async {
+    preparations.add(request);
+    await pendingPreparation?.future;
+  }
+
   @override
   Future<VoicePlaybackResult> speak(VoiceRequest request) async {
+    requests.add(request);
     return const VoicePlaybackResult(
       requestedEngine: VoiceEngine.nativeTts,
       actualEngine: VoiceEngine.nativeTts,
@@ -1283,5 +1355,9 @@ final class _FakeVoice implements VoiceProvider {
   }
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    stopCalls++;
+    final pending = pendingPreparation;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
 }

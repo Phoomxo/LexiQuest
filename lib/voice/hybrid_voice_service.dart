@@ -80,7 +80,7 @@ final class HybridVoiceService implements VoiceProvider {
       );
     }
 
-    unawaited(_recordTelemetry(event));
+    if (!request.deviceOnly) unawaited(_recordTelemetry(event));
 
     final failure = sourceFailure;
     if (failure != null) {
@@ -100,9 +100,9 @@ final class HybridVoiceService implements VoiceProvider {
     }
   }
 
-  /// The telemetry requested engine: practice always requests OmniVoice, while
-  /// research evaluation requests the assigned engine (validated non-null).
+  /// Device-only practice selects native TTS before remote synthesis or cache.
   VoiceEngine _requestedEngineFor(VoiceRequest request) {
+    if (request.deviceOnly) return VoiceEngine.nativeTts;
     return request.mode == VoiceMode.practice
         ? VoiceEngine.omniVoice
         : request.assignedEngine!;
@@ -121,10 +121,9 @@ final class HybridVoiceService implements VoiceProvider {
     await _nativeProvider.stop();
     _requireCurrentGeneration(generation);
 
-    // Strict research/native route: synthesize on-device with no fallback;
+    // Strict native route: synthesize on-device with no fallback;
     // guard generation so a stopped or superseded request resolves as cancelled.
-    if (request.mode == VoiceMode.researchEvaluation &&
-        request.assignedEngine == VoiceEngine.nativeTts) {
+    if (_requestedEngineFor(request) == VoiceEngine.nativeTts) {
       try {
         final result = await _nativeProvider.speak(request);
         _requireCurrentGeneration(generation);

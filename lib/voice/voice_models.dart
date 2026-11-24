@@ -41,6 +41,7 @@ class VoiceRequest {
     required this.contentType,
     required this.mode,
     required this.assignedEngine,
+    required this.deviceOnly,
   });
 
   final String text;
@@ -51,6 +52,7 @@ class VoiceRequest {
   final String contentType;
   final VoiceMode mode;
   final VoiceEngine? assignedEngine;
+  final bool deviceOnly;
 
   factory VoiceRequest.create({
     required String text,
@@ -61,6 +63,7 @@ class VoiceRequest {
     required String contentType,
     required VoiceMode mode,
     VoiceEngine? assignedEngine,
+    bool deviceOnly = false,
   }) {
     final normalizedText = _normalizeText(text);
     if (normalizedText.isEmpty || normalizedText.length > 500) {
@@ -103,6 +106,14 @@ class VoiceRequest {
         message: 'Research evaluation requires an assigned voice engine.',
       );
     }
+    if (deviceOnly &&
+        (mode != VoiceMode.practice ||
+            assignedEngine == VoiceEngine.omniVoice)) {
+      throw const VoiceFailure(
+        category: VoiceFailureCategory.validation,
+        message: 'Device-only speech requires a native practice request.',
+      );
+    }
 
     return VoiceRequest._(
       text: normalizedText,
@@ -113,6 +124,7 @@ class VoiceRequest {
       contentType: normalizedContentType,
       mode: mode,
       assignedEngine: assignedEngine,
+      deviceOnly: deviceOnly,
     );
   }
 

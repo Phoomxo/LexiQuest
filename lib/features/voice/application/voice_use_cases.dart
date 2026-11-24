@@ -9,6 +9,7 @@
 library;
 
 import '../../../voice/native_tts_provider.dart';
+import '../../../voice/scanner_voice_provider.dart';
 import '../../../voice/voice_models.dart';
 import '../../../voice/voice_provider.dart';
 import '../../../voice/voice_service_factory.dart';
@@ -31,7 +32,17 @@ final class VoiceUseCases {
         NativeTtsProvider(FlutterTtsAdapter(awaitCompletion: awaitCompletion)),
       );
 
+  factory VoiceUseCases.createScanner() =>
+      VoiceUseCases(ScannerVoiceProvider.create());
+
   final VoiceProvider _provider;
+
+  Future<void> prepare(VoiceRequest request) {
+    final provider = _provider;
+    return provider is ScannerVoicePreparer
+        ? provider.prepare(request)
+        : Future<void>.value();
+  }
 
   /// Synthesise [request] and return the playback result.
   Future<VoicePlaybackResult> speak(VoiceRequest request) =>
@@ -40,15 +51,16 @@ final class VoiceUseCases {
   /// Stop any currently-playing speech.
   Future<void> stop() => _provider.stop();
 
-  /// Disposes the underlying provider if [owns] is true and the provider
-  /// implements [ManagedVoiceService].
-  ///
-  /// Call from a screen's [State.dispose] when the screen created the provider
-  /// itself (i.e. [owns] == true). Safe to call when [owns] is false or when
-  /// the provider is not a [ManagedVoiceService].
+  /// Releases resources when the screen created the provider itself.
   void disposeIfOwned(bool owns) {
-    if (owns && _provider is ManagedVoiceService) {
-      _provider.dispose().ignore();
+    if (!owns) return;
+    switch (_provider) {
+      case final ManagedVoiceService provider:
+        provider.dispose().ignore();
+      case final ScannerVoiceProvider provider:
+        provider.dispose().ignore();
+      default:
+        break;
     }
   }
 

@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
     private var selectedExportDestination: SelectedExportDestination? = null
     private var achievementShareBridge: AchievementShareBridge? = null
     private var studyReminderBridge: StudyReminderBridge? = null
+    private var scannerSpeechBridge: ScannerSpeechBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,6 +39,8 @@ class MainActivity : FlutterActivity() {
         )
         studyReminderBridge?.dispose()
         studyReminderBridge = StudyReminderBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        scannerSpeechBridge?.dispose()
+        scannerSpeechBridge = ScannerSpeechBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             exportChannelName,
@@ -56,6 +59,8 @@ class MainActivity : FlutterActivity() {
         achievementShareBridge = null
         studyReminderBridge?.dispose()
         studyReminderBridge = null
+        scannerSpeechBridge?.dispose()
+        scannerSpeechBridge = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

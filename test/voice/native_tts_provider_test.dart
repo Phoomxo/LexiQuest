@@ -15,6 +15,7 @@ VoiceRequest _validRequest({
   double speed = 1.0,
   VoiceMode mode = VoiceMode.practice,
   VoiceEngine? assignedEngine,
+  bool deviceOnly = false,
 }) {
   return VoiceRequest.create(
     text: text,
@@ -25,6 +26,7 @@ VoiceRequest _validRequest({
     contentType: 'word',
     mode: mode,
     assignedEngine: assignedEngine,
+    deviceOnly: deviceOnly,
   );
 }
 
@@ -75,6 +77,89 @@ Future<VoiceFailure> _captureStopFailure(Object failure) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('device-only speech selects an installed Android voice', () async {
+    const channel = MethodChannel('flutter_tts');
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getVoices') {
+        return [
+          {
+            'name': 'remote',
+            'locale': 'en-US',
+            'network_required': '1',
+            'features': '',
+          },
+          {
+            'name': 'not-downloaded',
+            'locale': 'en-US',
+            'network_required': '0',
+            'features': 'fallback\tnotInstalled',
+          },
+          {
+            'name': 'installed',
+            'locale': 'en-US',
+            'network_required': '0',
+            'features': '',
+          },
+        ];
+      }
+      return 1;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final voice = VoiceUseCases.createOnDevice();
+    final result = await voice.speak(_validRequest(deviceOnly: true));
+    expect(result.actualEngine, VoiceEngine.nativeTts);
+    expect(calls.map((call) => call.method), isNot(contains('setLanguage')));
+    expect(calls.singleWhere((call) => call.method == 'setVoice').arguments, {
+      'name': 'installed',
+      'locale': 'en-US',
+    });
+    expect(calls.last.method, 'speak');
+  });
+
+  test(
+    'device-only speech fails without invoking speak on network voice',
+    () async {
+      const channel = MethodChannel('flutter_tts');
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'getVoices') {
+          return [
+            {
+              'name': 'remote',
+              'locale': 'en-US',
+              'network_required': '1',
+              'features': '',
+            },
+          ];
+        }
+        return 1;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final voice = VoiceUseCases.createOnDevice();
+      await expectLater(
+        voice.speak(_validRequest(deviceOnly: true)),
+        throwsA(
+          isA<VoiceFailure>().having(
+            (failure) => failure.category,
+            'category',
+            VoiceFailureCategory.modelUnavailable,
+          ),
+        ),
+      );
+      expect(calls, isNot(contains('setVoice')));
+      expect(calls, isNot(contains('speak')));
+    },
+  );
 
   test('on-device facade uses the native plugin without a fallback', () async {
     const channel = MethodChannel('flutter_tts');

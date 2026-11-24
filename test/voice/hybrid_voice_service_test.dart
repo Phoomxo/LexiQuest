@@ -92,6 +92,38 @@ Future<VoiceFailure> _captureFailure(Future<void> Function() action) async {
 }
 
 void main() {
+  test('device-only practice bypasses cached and remote audio', () async {
+    final native = _RecordingNativeProvider();
+    final omni = _RecordingOmniVoiceSynthesizer(audio: _omniAudio());
+    final player = _RecordingAudioPlayer();
+    final service = _buildService(
+      nativeProvider: native,
+      omniVoiceProvider: omni,
+      audioPlayer: player,
+    );
+
+    await service.speak(_practiceRequest());
+    final result = await service.speak(
+      VoiceRequest.create(
+        text: 'Hello world.',
+        language: 'en',
+        voiceId: 'teacher_female',
+        speed: 1.0,
+        contentId: 'word-001',
+        contentType: 'word',
+        mode: VoiceMode.practice,
+        deviceOnly: true,
+      ),
+    );
+
+    expect(omni.synthesizeCalls, hasLength(1));
+    expect(player.playCalls, hasLength(1));
+    expect(native.speakCalls, hasLength(1));
+    expect(result.actualEngine, VoiceEngine.nativeTts);
+    expect(result.usedFallback, isFalse);
+    expect(result.cacheHit, isFalse);
+  });
+
   test('practice request with no assigned engine routes through OmniVoice '
       'synthesis and playback once', () async {
     final native = _RecordingNativeProvider();

@@ -207,7 +207,22 @@ final class _PluginCameraSession implements CameraSession {
   int get sensorOrientation => _controller.description.sensorOrientation;
 
   @override
-  Widget buildPreview() => CameraPreview(_controller);
+  Widget buildPreview() => LayoutBuilder(
+    builder: (context, constraints) {
+      final preview = CameraPreview(_controller);
+      if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
+        return preview;
+      }
+      return ClipRect(
+        child: SizedBox.expand(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(width: constraints.maxWidth, child: preview),
+          ),
+        ),
+      );
+    },
+  );
 
   @override
   Future<void> initialize() => _controller.initialize();
