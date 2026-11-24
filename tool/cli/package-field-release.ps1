@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$OutputPath = 'build/field-release',
-    [string]$Version = '1.0.0+1',
+    [string]$Version = '1.0.0+41',
     [string]$ModelSha256 =
         'd3949e8a3556c79739cb675e0be7476503bcce76938031c6a1048e13e0cb7d8b'
 )

@@ -57,7 +57,7 @@ function ConvertTo-LexiQuestDisplayToken {
 function New-LexiQuestAndroidRunCommand {
     [CmdletBinding()]
     param(
-        [string]$Version = '1.0.0+1',
+        [string]$Version = '1.0.0+41',
         [string]$BuildId = 'development',
         [string]$DeviceId = 'emulator-5554',
         [string]$LanHost = '192.168.1.20',
@@ -149,7 +149,6 @@ if ($MyInvocation.InvocationName -ne '.') {
     } catch { }
 
     $command = New-LexiQuestAndroidRunCommand `
-        -Version '1.0.0+1' `
         -BuildId ($shortSha + $dirtySuffix) `
         -DeviceId $DeviceId `
         -LanHost $LanHost `
