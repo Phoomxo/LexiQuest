@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,9 @@ import 'package:vocab_learning_app/features/learning/domain/learning_models.dart
 import 'package:vocab_learning_app/features/learning/domain/learning_repository.dart';
 import 'package:vocab_learning_app/features/progress/domain/progress_models.dart';
 import 'package:vocab_learning_app/runtime/app_build_info.dart';
+import 'package:vocab_learning_app/runtime/app_dependencies.dart';
+import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
+import 'package:vocab_learning_app/services/guest_session_service.dart';
 import 'package:vocab_learning_app/runtime/field_feature.dart';
 import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
 import 'package:vocab_learning_app/screens/ghost_shadow_duel_screen.dart';
@@ -53,6 +57,52 @@ void main() {
       }
       await fixture.db.close();
     });
+
+    testWidgets(
+      'switching the active owner clears historical panels and prompt without a tap',
+      (tester) async {
+        final db = fixture.db;
+        Future<void> activate(String id) => db.transaction(() async {
+          await db
+              .update(db.localOwners)
+              .write(const LocalOwnersCompanion(isActive: Value(false)));
+          await (db.update(db.localOwners)..where((row) => row.id.equals(id)))
+              .write(const LocalOwnersCompanion(isActive: Value(true)));
+          fixture.owners.id = id;
+        });
+        await tester.runAsync(() => activate('a'));
+        await tester.pumpWidget(
+          AppDependenciesScope(
+            dependencies: AppDependencies(
+              runtimeStatus: const AppRuntimeStatus(
+                localData: RuntimeAvailability.ready,
+                firebase: RuntimeAvailability.unavailable,
+                supabase: RuntimeAvailability.unavailable,
+                backends: RuntimeAvailability.unavailable,
+              ),
+              config: null,
+              database: db,
+              guestSessionService: _Guest(),
+              learning: fixture.learning,
+            ),
+            child: MaterialApp(
+              home: GhostShadowDuelScreen(progressLoader: () async => _history),
+            ),
+          ),
+        );
+        await _until(tester, find.text('ผลไม้สังเคราะห์'));
+        expect(
+          find.byKey(const ValueKey('ghost-history-panel')),
+          findsOneWidget,
+        );
+        await tester.runAsync(() => activate('b'));
+        await _until(tester, find.textContaining('บริบทการเรียนเปลี่ยน'));
+        expect(find.byKey(const ValueKey('ghost-history-panel')), findsNothing);
+        expect(find.text('ผลไม้สังเคราะห์'), findsNothing);
+        expect(fixture.repository.commands, isEmpty);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
 
     testWidgets(
       '320x640 stacks live and historical times with a reachable answer',
@@ -766,6 +816,8 @@ Object _evidence(RecordAnswerCommand c) => (
   c.occurredAtUtc,
   c.providerProvenance,
 );
+
+final class _Guest extends Fake implements GuestSessionService {}
 
 final class _Owners implements LocalOwnerRepository {
   String id = 'a';

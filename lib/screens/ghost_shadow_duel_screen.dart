@@ -33,6 +33,8 @@ class GhostShadowDuelScreen extends StatefulWidget {
 }
 
 class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
+  AppDependencies? _scope;
+  StreamSubscription<void>? _ownerWrites;
   LearningUseCases? _learning;
   Future<_DuelData>? _load;
   final _answer = TextEditingController();
@@ -56,16 +58,15 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final dependencies = AppDependenciesScope.maybeOf(context);
     if (_load != null) {
-      if (!identical(
-        _learning,
-        widget.learning ?? AppDependenciesScope.maybeOf(context)?.learning,
-      )) {
+      if (!identical(dependencies, _scope) ||
+          !identical(_learning, widget.learning ?? dependencies?.learning)) {
         _invalidate();
       }
       return;
     }
-    final dependencies = AppDependenciesScope.maybeOf(context);
+    _scope = dependencies;
     _learning ??= widget.learning ?? dependencies?.learning;
     final loader = widget.progressLoader ?? dependencies?.progress?.load;
     _progressLoader = loader;
@@ -89,9 +90,12 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
 
   void _invalidate() {
     if (!mounted || _invalid) return;
+    _stopwatch.stop();
     setState(() {
       _invalid = true;
       _answer.clear();
+      _pendingAnswer = null;
+      _submittedText = null;
       _summary = null;
       _log.clear();
     });
@@ -125,6 +129,11 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
     if (learning != null) {
       _ownerId = (await learning.owners.getOrCreateActiveOwner()).id;
     }
+    if (!mounted || _invalid) throw StateError('duel context unavailable');
+    _ownerWrites = _scope?.watchLocalOwnerWrites()?.listen(
+      (_) => _invalidate(),
+      onError: (Object _) => _invalidate(),
+    );
     final progress = await loadProgress();
     if (!mounted || _invalid || (learning != null && !await _ownerCurrent())) {
       throw StateError('duel context unavailable');
@@ -308,6 +317,7 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
 
   @override
   void dispose() {
+    unawaited(_ownerWrites?.cancel());
     _stopwatch.stop();
     _answer.dispose();
     super.dispose();
