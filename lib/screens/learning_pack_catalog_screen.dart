@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -5,8 +6,11 @@ import 'package:flutter/material.dart';
 
 import '../ai/ai_models.dart' show CefrLevel;
 import '../config/m3_theme.dart';
+import '../features/vocabulary/domain/vocabulary_category.dart';
 import '../navigation/app_routes.dart';
+import '../runtime/app_dependencies.dart';
 import '../widgets/adaptive_content_pane.dart';
+import 'vocab_list_screen.dart';
 
 typedef _LearningPack = ({
   String title,
@@ -74,6 +78,150 @@ class LearningPackCatalogScreen extends StatefulWidget {
 
 class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
   _FilterSelection? _selection;
+  final _catalogScroll = ScrollController();
+  AppDependencies? _scope;
+  StreamSubscription<void>? _ownerWrites;
+  StreamSubscription<List<VocabularyCategorySummary>>? _librarySubscription;
+  List<VocabularyCategorySummary>? _personalPacks;
+  String? _ownerId;
+  var _libraryEpoch = 0;
+  var _libraryError = false;
+  var _openingPersonalPack = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (!identical(scope, _scope)) _connectLibrary(scope);
+  }
+
+  void _connectLibrary(AppDependencies? scope) {
+    _scope = scope;
+    unawaited(_ownerWrites?.cancel());
+    _ownerWrites = scope?.watchLocalOwnerWrites()?.listen(
+      (_) {
+        if (mounted && identical(scope, _scope)) {
+          setState(() => _refreshLibrary(scope));
+          if (_catalogScroll.hasClients) _catalogScroll.jumpTo(0);
+        }
+      },
+      onError: (Object _) {
+        if (mounted && identical(scope, _scope)) {
+          setState(() {
+            _clearLibrary();
+            _libraryError = true;
+          });
+        }
+      },
+    );
+    _refreshLibrary(scope);
+  }
+
+  void _clearLibrary() {
+    _libraryEpoch++;
+    _ownerId = null;
+    _personalPacks = null;
+    _libraryError = false;
+    _openingPersonalPack = false;
+    unawaited(_librarySubscription?.cancel());
+    _librarySubscription = null;
+  }
+
+  void _refreshLibrary(AppDependencies? scope) {
+    _clearLibrary();
+    if (scope?.vocabulary != null && _ownerWrites != null) {
+      unawaited(_watchLibrary(scope!, _libraryEpoch));
+    }
+  }
+
+  bool _isCurrentLibrary(int epoch) => mounted && epoch == _libraryEpoch;
+
+  Future<void> _watchLibrary(AppDependencies scope, int epoch) async {
+    try {
+      final ownerId = await scope.readActiveOwnerId();
+      if (!_isCurrentLibrary(epoch)) return;
+      if (ownerId == null) {
+        setState(() => _personalPacks = const []);
+        return;
+      }
+      _ownerId = ownerId;
+      _librarySubscription = scope.vocabulary!
+          .watchLibrary(expectedOwnerId: ownerId)
+          .listen((packs) {
+            if (!_isCurrentLibrary(epoch)) return;
+            if (packs.any((pack) => pack.category.ownerId != ownerId)) {
+              _showLibraryError(epoch);
+              return;
+            }
+            setState(() {
+              _personalPacks = packs;
+              _libraryError = false;
+            });
+          }, onError: (Object _) => _showLibraryError(epoch));
+    } catch (_) {
+      _showLibraryError(epoch);
+    }
+  }
+
+  void _showLibraryError(int epoch) {
+    if (!_isCurrentLibrary(epoch)) return;
+    setState(() {
+      _clearLibrary();
+      _libraryError = true;
+    });
+  }
+
+  Future<void> _openPersonalPack(String categoryId, int epoch) async {
+    final scope = _scope;
+    final ownerId = _ownerId;
+    if (!_isCurrentLibrary(epoch) ||
+        ownerId == null ||
+        scope == null ||
+        _openingPersonalPack ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    _openingPersonalPack = true;
+    try {
+      final active = await scope.readActiveOwnerId();
+      if (!mounted ||
+          !_isCurrentLibrary(epoch) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      if (active != ownerId) {
+        setState(() => _refreshLibrary(scope));
+        return;
+      }
+      final packs = _personalPacks ?? const <VocabularyCategorySummary>[];
+      for (final pack in packs) {
+        final category = pack.category;
+        if (category.id != categoryId) continue;
+        _open(
+          context,
+          'personal-pack',
+          VocabListScreen(
+            categoryId: category.id,
+            categoryName: category.name,
+            expectedOwnerId: ownerId,
+          ),
+        );
+        break;
+      }
+    } catch (_) {
+      _showLibraryError(epoch);
+    } finally {
+      if (_isCurrentLibrary(epoch)) _openingPersonalPack = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownerWrites?.cancel());
+    unawaited(_librarySubscription?.cancel());
+    _catalogScroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _chooseFilter() async {
     if (ModalRoute.isCurrentOf(context) != true) return;
@@ -138,7 +286,10 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
     return _PackPage(
       title: 'เลือกชุดคำศัพท์',
       returnLabel: 'กลับคลังคำ',
+      controller: _catalogScroll,
       children: [
+        if (_scope?.vocabulary != null && _ownerWrites != null)
+          _personalLibrary(),
         if (selection case (final filter, final value)) ...[
           Semantics(
             liveRegion: true,
@@ -178,6 +329,51 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
           ),
       ],
     );
+  }
+
+  Widget _personalLibrary() {
+    final epoch = _libraryEpoch;
+    final packs = _personalPacks;
+    return ExpansionTile(
+      key: ValueKey('personal-library-$epoch'),
+      title: const Text('ชุดคำของฉัน'),
+      subtitle: packs == null ? null : Text('${packs.length} ชุด'),
+      tilePadding: EdgeInsets.zero,
+      children: [
+        if (_libraryError)
+          ListTile(
+            title: const Text('เปิดชุดคำของฉันไม่สำเร็จ'),
+            onTap: () => setState(() => _connectLibrary(_scope)),
+            trailing: const Icon(Icons.refresh),
+          )
+        else if (packs == null)
+          const ListTile(title: Text('กำลังโหลดชุดคำ'))
+        else if (packs.isEmpty)
+          const ListTile(title: Text('ยังไม่มีชุดคำในคลัง'))
+        else
+          for (final pack in packs)
+            ListTile(
+              key: ValueKey('personal-pack-${pack.category.id}'),
+              title: Text(pack.category.name),
+              subtitle: Text(_personalPackDetails(pack)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openPersonalPack(pack.category.id, epoch),
+            ),
+      ],
+    );
+  }
+
+  String _personalPackDetails(VocabularyCategorySummary pack) {
+    final levels = [
+      for (final level in CefrLevel.values)
+        if (level != CefrLevel.unknown &&
+            pack.cefrLevels.contains(level.wire.toUpperCase()))
+          level.wire.toUpperCase(),
+    ];
+    return [
+      '${pack.wordCount} คำ${levels.isEmpty ? '' : ' (${levels.join(', ')})'}',
+      if (pack.previewSpellings.isNotEmpty) pack.previewSpellings.join(', '),
+    ].join('\n');
   }
 }
 
@@ -427,11 +623,13 @@ class _PackPage extends StatelessWidget {
     required this.title,
     required this.returnLabel,
     required this.children,
+    this.controller,
   });
 
   final String title;
   final String returnLabel;
   final List<Widget> children;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -442,6 +640,7 @@ class _PackPage extends StatelessWidget {
     body: AdaptiveContentPane(
       child: SafeArea(
         child: ListView(
+          controller: controller,
           padding: const EdgeInsets.all(24),
           children: [
             ...children,

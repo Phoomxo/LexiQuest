@@ -29,6 +29,7 @@ import 'package:vocab_learning_app/screens/add_vocab_screen.dart';
 import 'package:vocab_learning_app/screens/categories_page.dart';
 import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/dictation_quiz_screen.dart';
+import 'package:vocab_learning_app/screens/learning_pack_catalog_screen.dart';
 import 'package:vocab_learning_app/screens/listening_practice_menu_screen.dart';
 import 'package:vocab_learning_app/screens/phonetic_explorer_screen.dart';
 import 'package:vocab_learning_app/screens/quiz_screen.dart';
@@ -284,6 +285,91 @@ void main() {
           ),
         );
         expect(find.text('อาหาร'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await disposeLibrary(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'catalog watches personal packs and fences a retained tap after owner switch',
+    (tester) async {
+      try {
+        await pumpLibrary(tester, scale: 2, withLevels: true);
+        final packA = await _withFrames(tester, () async {
+          final category = await vocabulary.createCategory('ชุดสวนของบัญชี A');
+          await vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: category.id,
+              spelling: 'orchid',
+              meaning: 'กล้วยไม้',
+              partOfSpeech: 'noun',
+              cefrLevel: 'B1',
+            ),
+          );
+          return category;
+        });
+
+        await tester.tap(find.byTooltip('เลือกชุดคำศัพท์'));
+        await tester.pumpAndSettle();
+        await _tapLabel(tester, 'ชุดคำของฉัน');
+        await _pumpUntil(tester, find.text('1 คำ (B1)\norchid'));
+        await _withFrames(
+          tester,
+          () => vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: packA.id,
+              spelling: 'seed',
+              meaning: 'เมล็ด',
+              partOfSpeech: 'noun',
+              cefrLevel: 'A1',
+            ),
+          ),
+        );
+        await _pumpUntil(tester, find.text('2 คำ (A1, B1)\norchid, seed'));
+
+        final tileA = find.byKey(ValueKey('personal-pack-${packA.id}'));
+        final staleTap = tester.widget<ListTile>(tileA).onTap!;
+        await _tapLabel(tester, 'ชุดสวนของบัญชี A', scroll: true);
+        await _pumpUntil(tester, find.byType(VocabListScreen));
+        await _pumpUntil(tester, find.text('orchid'));
+        expect(
+          tester
+              .widget<VocabListScreen>(find.byType(VocabListScreen))
+              .expectedOwnerId,
+          packA.ownerId,
+        );
+
+        await _withFrames(tester, () async {
+          await database.transaction(() async {
+            await database
+                .update(database.localOwners)
+                .write(const LocalOwnersCompanion(isActive: Value(false)));
+            await database
+                .into(database.localOwners)
+                .insert(
+                  LocalOwnersCompanion.insert(
+                    id: 'catalog-b',
+                    createdAtUtcMs: 0,
+                  ),
+                );
+          });
+          await vocabulary.createCategory('ชุดของบัญชี B');
+        });
+        await _pumpUntil(
+          tester,
+          find.text('ชุดคำนี้ไม่พร้อมใช้งาน กรุณากลับไปเลือกชุดใหม่'),
+        );
+        expect(find.text('orchid'), findsNothing);
+        await _tapLabel(tester, 'กลับไปเลือกชุดคำ');
+        expect(find.byType(LearningPackCatalogScreen), findsOneWidget);
+        await _tapLabel(tester, 'ชุดคำของฉัน');
+        await _pumpUntil(tester, find.text('ชุดของบัญชี B'));
+        expect(find.text('ชุดสวนของบัญชี A'), findsNothing);
+        staleTap();
+        await tester.pumpAndSettle();
+        expect(find.byType(VocabListScreen), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         await disposeLibrary(tester);
