@@ -293,7 +293,7 @@ void main() {
   );
 
   testWidgets(
-    'catalog watches personal packs and fences a retained tap after owner switch',
+    'catalog tracks live personal pack edits and fences taps after owner switch',
     (tester) async {
       try {
         await pumpLibrary(tester, scale: 2, withLevels: true);
@@ -329,17 +329,41 @@ void main() {
         );
         await _pumpUntil(tester, find.text('2 คำ (A1, B1)\norchid, seed'));
 
+        const renamedPack = 'ชุดเพาะปลูกของบัญชี A';
+        await _withFrames(
+          tester,
+          () => vocabulary.renameCategory(packA.id, renamedPack),
+        );
+        await _pumpUntil(tester, find.text(renamedPack));
+        expect(find.text('ชุดสวนของบัญชี A'), findsNothing);
+        expect(find.text('2 คำ (A1, B1)\norchid, seed'), findsOneWidget);
+
+        final temporaryPack = await _withFrames(
+          tester,
+          () => vocabulary.createCategory('ชุดชั่วคราว'),
+        );
+        final temporaryTile = find.byKey(
+          ValueKey('personal-pack-${temporaryPack.id}'),
+        );
+        await _pumpUntil(tester, temporaryTile);
+        expect(find.text('4 ชุด'), findsOneWidget);
+        await _withFrames(
+          tester,
+          () => vocabulary.deleteCategory(temporaryPack.id),
+        );
+        await _pumpUntil(tester, find.text('3 ชุด'));
+        expect(temporaryTile, findsNothing);
+
         final tileA = find.byKey(ValueKey('personal-pack-${packA.id}'));
         final staleTap = tester.widget<ListTile>(tileA).onTap!;
-        await _tapLabel(tester, 'ชุดสวนของบัญชี A', scroll: true);
+        await _tapLabel(tester, renamedPack, scroll: true);
         await _pumpUntil(tester, find.byType(VocabListScreen));
         await _pumpUntil(tester, find.text('orchid'));
-        expect(
-          tester
-              .widget<VocabListScreen>(find.byType(VocabListScreen))
-              .expectedOwnerId,
-          packA.ownerId,
+        final detail = tester.widget<VocabListScreen>(
+          find.byType(VocabListScreen),
         );
+        expect(detail.expectedOwnerId, packA.ownerId);
+        expect(detail.categoryName, renamedPack);
 
         await _withFrames(tester, () async {
           await database.transaction(() async {
@@ -366,7 +390,7 @@ void main() {
         expect(find.byType(LearningPackCatalogScreen), findsOneWidget);
         await _tapLabel(tester, 'ชุดคำของฉัน');
         await _pumpUntil(tester, find.text('ชุดของบัญชี B'));
-        expect(find.text('ชุดสวนของบัญชี A'), findsNothing);
+        expect(find.text(renamedPack), findsNothing);
         staleTap();
         await tester.pumpAndSettle();
         expect(find.byType(VocabListScreen), findsNothing);

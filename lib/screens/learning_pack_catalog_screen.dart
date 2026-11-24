@@ -81,8 +81,10 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
   final _catalogScroll = ScrollController();
   AppDependencies? _scope;
   StreamSubscription<void>? _ownerWrites;
-  StreamSubscription<List<VocabularyCategorySummary>>? _librarySubscription;
-  List<VocabularyCategorySummary>? _personalPacks;
+  StreamSubscription<List<VocabularyCategory>>? _categorySubscription;
+  StreamSubscription<List<VocabularyCategorySummary>>? _summarySubscription;
+  List<VocabularyCategory>? _personalCategories;
+  Map<String, VocabularyCategorySummary> _personalSummaries = const {};
   String? _ownerId;
   var _libraryEpoch = 0;
   var _libraryError = false;
@@ -120,11 +122,14 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
   void _clearLibrary() {
     _libraryEpoch++;
     _ownerId = null;
-    _personalPacks = null;
+    _personalCategories = null;
+    _personalSummaries = const {};
     _libraryError = false;
     _openingPersonalPack = false;
-    unawaited(_librarySubscription?.cancel());
-    _librarySubscription = null;
+    unawaited(_categorySubscription?.cancel());
+    unawaited(_summarySubscription?.cancel());
+    _categorySubscription = null;
+    _summarySubscription = null;
   }
 
   void _refreshLibrary(AppDependencies? scope) {
@@ -141,11 +146,22 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
       final ownerId = await scope.readActiveOwnerId();
       if (!_isCurrentLibrary(epoch)) return;
       if (ownerId == null) {
-        setState(() => _personalPacks = const []);
+        setState(() => _personalCategories = const []);
         return;
       }
       _ownerId = ownerId;
-      _librarySubscription = scope.vocabulary!
+      final vocabulary = scope.vocabulary!;
+      _categorySubscription = vocabulary
+          .watchCategories(expectedOwnerId: ownerId)
+          .listen((categories) {
+            if (!_isCurrentLibrary(epoch)) return;
+            if (categories.any((category) => category.ownerId != ownerId)) {
+              _showLibraryError(epoch);
+              return;
+            }
+            setState(() => _personalCategories = categories);
+          }, onError: (Object _) => _showLibraryError(epoch));
+      _summarySubscription = vocabulary
           .watchLibrary(expectedOwnerId: ownerId)
           .listen((packs) {
             if (!_isCurrentLibrary(epoch)) return;
@@ -154,8 +170,9 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
               return;
             }
             setState(() {
-              _personalPacks = packs;
-              _libraryError = false;
+              _personalSummaries = {
+                for (final pack in packs) pack.category.id: pack,
+              };
             });
           }, onError: (Object _) => _showLibraryError(epoch));
     } catch (_) {
@@ -193,9 +210,8 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
         setState(() => _refreshLibrary(scope));
         return;
       }
-      final packs = _personalPacks ?? const <VocabularyCategorySummary>[];
-      for (final pack in packs) {
-        final category = pack.category;
+      final categories = _personalCategories ?? const <VocabularyCategory>[];
+      for (final category in categories) {
         if (category.id != categoryId) continue;
         _open(
           context,
@@ -218,7 +234,8 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
   @override
   void dispose() {
     unawaited(_ownerWrites?.cancel());
-    unawaited(_librarySubscription?.cancel());
+    unawaited(_categorySubscription?.cancel());
+    unawaited(_summarySubscription?.cancel());
     _catalogScroll.dispose();
     super.dispose();
   }
@@ -333,11 +350,11 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
 
   Widget _personalLibrary() {
     final epoch = _libraryEpoch;
-    final packs = _personalPacks;
+    final categories = _personalCategories;
     return ExpansionTile(
       key: ValueKey('personal-library-$epoch'),
       title: const Text('ชุดคำของฉัน'),
-      subtitle: packs == null ? null : Text('${packs.length} ชุด'),
+      subtitle: categories == null ? null : Text('${categories.length} ชุด'),
       tilePadding: EdgeInsets.zero,
       children: [
         if (_libraryError)
@@ -346,18 +363,21 @@ class _LearningPackCatalogState extends State<LearningPackCatalogScreen> {
             onTap: () => setState(() => _connectLibrary(_scope)),
             trailing: const Icon(Icons.refresh),
           )
-        else if (packs == null)
+        else if (categories == null)
           const ListTile(title: Text('กำลังโหลดชุดคำ'))
-        else if (packs.isEmpty)
+        else if (categories.isEmpty)
           const ListTile(title: Text('ยังไม่มีชุดคำในคลัง'))
         else
-          for (final pack in packs)
+          for (final category in categories)
             ListTile(
-              key: ValueKey('personal-pack-${pack.category.id}'),
-              title: Text(pack.category.name),
-              subtitle: Text(_personalPackDetails(pack)),
+              key: ValueKey('personal-pack-${category.id}'),
+              title: Text(category.name),
+              subtitle: switch (_personalSummaries[category.id]) {
+                final pack? => Text(_personalPackDetails(pack)),
+                null => null,
+              },
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openPersonalPack(pack.category.id, epoch),
+              onTap: () => _openPersonalPack(category.id, epoch),
             ),
       ],
     );
