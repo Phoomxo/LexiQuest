@@ -8,6 +8,7 @@ import '../features/motivation/domain/timezone_policy.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
 import '../runtime/registries/feature_registry.dart';
+import '../widgets/alltcas_chronometer.dart';
 import 'achievement_share_panel.dart';
 import 'study_preferences_panel.dart';
 import 'study_reminder_panel.dart';
@@ -423,6 +424,17 @@ class _FocusPlannerPanelState extends State<_FocusPlannerPanel>
                     child: const Text('เริ่มจับเวลา'),
                   ),
                 ] else ...[
+                  if (remaining != null)
+                    Center(
+                      child: LayoutBuilder(
+                        builder: (context, bounds) => AllTcasChronometer(
+                          size: bounds.maxWidth.clamp(0.0, 240.0).toDouble(),
+                          remainingSeconds: (remaining / 1000).ceil(),
+                          totalSeconds: (round.targetMs / 1000).ceil(),
+                          isRunning: running,
+                        ),
+                      ),
+                    ),
                   Text(
                     remaining == null
                         ? 'กำลังตรวจเวลาของรอบ'

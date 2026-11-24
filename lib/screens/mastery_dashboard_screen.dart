@@ -12,6 +12,9 @@ import '../features/motivation/domain/streak_policy.dart';
 import '../features/quest/domain/quest_models.dart';
 import '../features/quest/domain/quest_progress_models.dart';
 import '../features/rewards/domain/reward_models.dart';
+import '../features/sync/application/sync_engine.dart';
+import '../features/sync/application/sync_status.dart';
+import '../features/sync/application/sync_trigger.dart';
 import '../navigation/app_routes.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
@@ -19,11 +22,13 @@ import '../runtime/field_feature_registry.dart';
 import '../runtime/registries/feature_registry.dart';
 import '../widgets/adaptive_content_pane.dart';
 import 'achievements_screen.dart';
+import 'export_center_screen.dart';
 import 'review_desk_screen.dart';
 import 'shop_page.dart';
 import 'weakness_clinic_screen.dart';
 import 'quiz_screen.dart';
 import 'score_screen.dart';
+import 'setting_screen.dart';
 import 'thesis_chart_screen.dart';
 
 typedef ProgressLoader = Future<ProgressSnapshot> Function();
@@ -485,11 +490,16 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
                         children: [
                           _sampleChartButton(context),
                           if (AppDependenciesScope.maybeOf(context)?.progress
-                              case final source?)
+                              case final source?) ...[
                             _DatabaseHealthCard(
-                              key: ObjectKey(source),
+                              key: ValueKey((source, progress.ownerId)),
                               source: source,
+                              ownerId: progress.ownerId,
+                              vocabularyWordCount: progress.vocabularyWordCount,
                             ),
+                            const SizedBox(height: 8),
+                            const _PrivacySettingsButton(),
+                          ],
                         ],
                       ),
                     );
@@ -640,7 +650,14 @@ class _DashboardBody extends StatelessWidget {
               source: source,
               ownerId: ownerId,
             ),
-          _DatabaseHealthCard(key: ObjectKey(source), source: source),
+          _DatabaseHealthCard(
+            key: ValueKey((source, progress.ownerId)),
+            source: source,
+            ownerId: progress.ownerId,
+            vocabularyWordCount: progress.vocabularyWordCount,
+          ),
+          const SizedBox(height: 8),
+          const _PrivacySettingsButton(),
         ],
         if (showMotivation && progress.learningDays != null)
           _LearningWeek(
@@ -1353,52 +1370,190 @@ class _RetentionPainter extends CustomPainter {
 }
 
 class _DatabaseHealthCard extends StatefulWidget {
-  const _DatabaseHealthCard({super.key, required this.source});
+  const _DatabaseHealthCard({
+    super.key,
+    required this.source,
+    required this.ownerId,
+    required this.vocabularyWordCount,
+  });
   final ProgressUseCases source;
+  final String? ownerId;
+  final int vocabularyWordCount;
 
   @override
   State<_DatabaseHealthCard> createState() => _DatabaseHealthCardState();
 }
 
-class _DatabaseHealthCardState extends State<_DatabaseHealthCard> {
-  late Future<LocalDatabaseHealth> _check = widget.source.readDatabaseHealth();
+class _PrivacySettingsButton extends StatelessWidget {
+  const _PrivacySettingsButton();
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<LocalDatabaseHealth>(
-    future: _check,
-    builder: (context, snapshot) {
-      final complete = snapshot.connectionState == ConnectionState.done;
-      final health = snapshot.data;
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.storage),
-          title: Text(
-            complete && health != null
-                ? 'SQLite v${health.version} · ${health.tableCount} ตาราง'
-                : 'สุขภาพฐานข้อมูล SQLite',
-          ),
-          subtitle: Text(
-            !complete
-                ? 'กำลังตรวจสอบฐานข้อมูล'
-                : health == null
-                ? 'ตรวจสอบฐานข้อมูลไม่สำเร็จ'
-                : health.integrityOk
-                ? 'Integrity Check ผ่าน 100%'
-                : 'พบข้อผิดพลาดด้านความสมบูรณ์ของข้อมูล',
-          ),
-          trailing: IconButton(
-            tooltip: 'ตรวจสอบฐานข้อมูลอีกครั้ง',
-            onPressed: complete
-                ? () => setState(() {
-                    _check = widget.source.readDatabaseHealth();
-                  })
-                : null,
-            icon: const Icon(Icons.refresh),
-          ),
-        ),
-      );
-    },
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: FilledButton.icon(
+      onPressed: () => AppNavigator.pushPage<void>(
+        context,
+        AppPage<void>(name: 'settings', builder: (_) => const SettingScreen()),
+      ),
+      icon: const Icon(Icons.settings_outlined),
+      label: const Text('ไปยังหน้าตั้งค่าและความเป็นส่วนตัว →'),
+    ),
   );
+}
+
+class _DatabaseHealthCardState extends State<_DatabaseHealthCard> {
+  late Future<LocalDatabaseHealth> _check = widget.source.readDatabaseHealth();
+  AppDependencies? _scope;
+  Stream<SyncStatusSnapshot?>? _status;
+  bool _refreshing = false;
+  String? _syncResult;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (identical(scope, _scope)) return;
+    _scope = scope;
+    _status = scope?.syncStatus?.watchCurrentOwnerSyncStatus();
+    _syncResult = null;
+    _refreshing = false;
+  }
+
+  Future<void> _refresh() async {
+    final scope = _scope;
+    final trigger = scope?.syncTrigger;
+    setState(() {
+      _refreshing = true;
+      _syncResult = null;
+    });
+    String? message;
+    if (trigger != null) {
+      try {
+        final result = await trigger.request(SyncTriggerReason.manualRetry);
+        message = switch (result.status) {
+          SyncRunStatus.completed =>
+            'ซิงก์แล้ว · ส่ง ${result.pushed} รับ ${result.pulled} รายการ',
+          SyncRunStatus.partialFailure =>
+            'ซิงก์สำเร็จบางส่วน · พบ ${result.failures} ข้อผิดพลาด',
+          SyncRunStatus.skippedCloudDisabled => 'ปิดการซิงก์ออนไลน์',
+          SyncRunStatus.skippedUnauthenticated =>
+            'เชื่อมบัญชีเพื่อซิงก์ออนไลน์',
+          SyncRunStatus.alreadyRunning => 'กำลังซิงก์ออนไลน์',
+        };
+      } on Object {
+        message = 'ซิงก์ออนไลน์ไม่สำเร็จ';
+      }
+    }
+    if (!mounted || !identical(scope, _scope)) return;
+    setState(() {
+      _check = widget.source.readDatabaseHealth();
+      _syncResult = message;
+      _refreshing = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canExport =
+        _scope?.fieldFeatures.isVisible(FieldFeature.export) == true;
+    return FutureBuilder<LocalDatabaseHealth>(
+      future: _check,
+      builder: (context, snapshot) {
+        final complete = snapshot.connectionState == ConnectionState.done;
+        final health = complete ? snapshot.data : null;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'สุขภาพฐานข้อมูลในเครื่อง',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  !complete
+                      ? 'กำลังตรวจสอบฐานข้อมูล'
+                      : health == null
+                      ? 'ตรวจสอบฐานข้อมูลไม่สำเร็จ'
+                      : health.integrityOk
+                      ? 'Integrity Check ผ่าน 100%'
+                      : 'พบข้อผิดพลาดด้านความสมบูรณ์ของข้อมูล',
+                ),
+                if (health != null) ...[
+                  Text(
+                    'SQLite v${health.version} · ${health.tableCount} ตาราง',
+                  ),
+                  Text('ขนาดฐานข้อมูล · ${_databaseSize(health.sizeBytes)}'),
+                ],
+                Text('คำศัพท์ในเครื่อง ${widget.vocabularyWordCount} คำ'),
+                const SizedBox(height: 8),
+                StreamBuilder<SyncStatusSnapshot?>(
+                  key: ObjectKey(_status),
+                  stream: _status,
+                  builder: (context, snapshot) {
+                    final status = snapshot.data;
+                    final label = switch (status) {
+                      final status? when status.ownerId == widget.ownerId =>
+                        'รอส่ง ${status.pending} · รอลองใหม่ ${status.retryWaiting} · '
+                            'กำลังซิงก์ ${status.inFlight} · รอเชื่อมบัญชี ${status.blockedAuth} · '
+                            'ต้องตรวจสอบ ${status.permanentFailure} รายการ',
+                      _
+                          when snapshot.connectionState ==
+                              ConnectionState.waiting =>
+                        'กำลังอ่านคิวซิงก์',
+                      _ => 'ยังไม่มีสถานะคิวสำหรับบัญชีนี้',
+                    };
+                    return Text(
+                      'Cloud Sync · $label',
+                      key: const ValueKey('mastery-sync-queue'),
+                    );
+                  },
+                ),
+                if (_syncResult case final result?)
+                  Semantics(liveRegion: true, child: Text(result)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (canExport)
+                      OutlinedButton.icon(
+                        onPressed: () => AppNavigator.pushPage<void>(
+                          context,
+                          AppPage<void>(
+                            name: 'export/center',
+                            builder: (_) => const ExportCenterScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.file_download_outlined),
+                        label: const Text('ส่งออก CSV'),
+                      ),
+                    FilledButton.icon(
+                      key: const ValueKey('mastery-refresh-health'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: M3Theme.mastery,
+                      ),
+                      onPressed: complete && !_refreshing ? _refresh : null,
+                      icon: const Icon(Icons.sync),
+                      label: Text(
+                        _refreshing ? 'กำลังซิงก์' : 'ซิงก์/ตรวจสุขภาพ',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _databaseSize(int bytes) => bytes >= 1024 * 1024
+      ? '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB'
+      : '${(bytes / 1024).toStringAsFixed(1)} KB';
 }
 
 class _DashboardMessage extends StatelessWidget {

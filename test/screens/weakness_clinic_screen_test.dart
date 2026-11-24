@@ -67,8 +67,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('ฝึกคำที่ผิด (20)'), findsOneWidget);
-    await tester.tap(find.text('ฝึกคำที่ผิด (20)'));
+    expect(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (20)'), findsOneWidget);
+    await tester.tap(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (20)'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<QuizScreen>(find.byType(QuizScreen)).wordIds,
@@ -150,9 +150,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('ฝึกคำที่ผิด (1)'), findsOneWidget);
+      expect(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'), findsOneWidget);
       final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'ฝึกคำที่ผิด (1)'),
+        find.widgetWithText(FilledButton, 'เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'),
       );
       expect(button.onPressed, isNotNull);
       expect(find.text('ยังไม่มีคำที่ถึงกำหนดทบทวน'), findsOneWidget);
@@ -169,7 +169,9 @@ void main() {
 
     expect(find.text('ฝึกจุดอ่อน'), findsOneWidget);
     expect(
-      find.text('จัดอันดับจากสัดส่วนคำตอบผิด จาก 3 คำตอบที่บันทึกไว้'),
+      find.textContaining(
+        'จัดอันดับจากสัดส่วนคำตอบผิด จาก 3 คำตอบที่บันทึกไว้',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('วิธีคำนวณรุ่น'), findsNothing);
@@ -198,7 +200,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('ฝึกคำที่ผิด (1)'), findsNothing);
+    expect(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'), findsNothing);
     expect(find.text('ทบทวนคำที่ถึงกำหนด (1)'), findsNothing);
     expect(find.text('เปิดแบบฝึกที่รองรับจากหน้าเรียน'), findsOneWidget);
   });
@@ -273,14 +275,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.widgetWithText(FilledButton, 'ฝึกคำที่ผิด (1)'),
+      find.widgetWithText(FilledButton, 'เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'),
       findsOneWidget,
     );
-    expect(
-      find.widgetWithText(OutlinedButton, 'ทบทวนคำที่ถึงกำหนด (1)'),
-      findsOneWidget,
+    final repair = find.byKey(const ValueKey('weakness-practice:word-1'));
+    await tester.scrollUntilVisible(repair, 150);
+    await tester.pumpAndSettle();
+    expect(repair.hitTestable(), findsOneWidget);
+    final review = find.widgetWithText(
+      OutlinedButton,
+      'ทบทวนคำที่ถึงกำหนด (1)',
     );
-    expect(find.byType(FilledButton), findsOneWidget);
+    await tester.scrollUntilVisible(review, 160);
+    await tester.pumpAndSettle();
+    expect(review.hitTestable(), findsOneWidget);
     final title = tester.renderObject<RenderParagraph>(find.text('ฝึกจุดอ่อน'));
     expect(title.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);

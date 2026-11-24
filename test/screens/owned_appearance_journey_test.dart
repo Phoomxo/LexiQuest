@@ -131,6 +131,10 @@ void main() {
           ),
         ),
       );
+      await _tapFinder(
+        tester,
+        find.byKey(const ValueKey('shell-drawer-button')),
+      );
       await _tap(tester, 'บัญชี');
       await _tap(tester, 'ของสะสม');
       await _tap(tester, 'ของตกแต่งของฉัน');
@@ -148,6 +152,7 @@ void main() {
       await _wait(tester, find.text('ของตกแต่งของฉัน'));
       await _tapFinder(tester, find.byType(BackButton));
       await _wait(tester, find.text('โปรไฟล์'));
+      await _tapFinder(tester, find.byType(BackButton));
       await _tapFinder(
         tester,
         find.byKey(const ValueKey('shell-drawer-button')),

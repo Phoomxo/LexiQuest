@@ -71,6 +71,7 @@ void main() {
     );
     await tester.pumpWidget(home(true));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('ฝึกคำที่ตอบผิด'), 200);
     expect(find.text('ฝึกคำที่ตอบผิด'), findsOneWidget);
     await tester.pumpWidget(home(false));
     await tester.pumpWidget(home(true));
@@ -98,7 +99,9 @@ void main() {
     expect(find.text('ฝึกจุดอ่อน'), findsNothing);
     final action = find.text('ฝึกจากชุดคำ');
     await tester.ensureVisible(action);
-    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(action.hitTestable(), findsOneWidget);
+    await tester.tap(action.hitTestable());
     expect(openedLibrary, isTrue);
   });
 
@@ -160,8 +163,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('ทบทวนครบแล้ว'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('ฝึกคำที่ตอบผิด'), 200);
-      await tester.tap(find.text('ฝึกคำที่ตอบผิด'));
+      final clinic = find.text('ฝึกคำที่ตอบผิด');
+      await tester.scrollUntilVisible(clinic, 200);
+      await tester.pumpAndSettle();
+      expect(clinic.hitTestable(), findsOneWidget);
+      await tester.tap(clinic.hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(WeaknessClinicScreen), findsOneWidget);
       due = 2;

@@ -122,7 +122,7 @@ void main() {
               ).copyWith(textScaler: const TextScaler.linear(2)),
               child: child!,
             ),
-            home: const MainNavigationScreen(initialIndex: 1),
+            home: const MainNavigationScreen(initialIndex: 2),
           ),
         ),
       );
@@ -139,6 +139,15 @@ void main() {
       await _waitFor(tester, find.text('คำถาม 1 จาก 2'));
       expect(find.text('station'), findsOneWidget);
       await _tap(tester, find.text('ชานชาลา'));
+      final diagnosis = find.text('วิเคราะห์คำตอบ · station');
+      await _reveal(tester, diagnosis, within: find.byType(QuizScreen));
+      await _tap(tester, diagnosis);
+      expect(find.text('วิเคราะห์จุดสับสน (L1 Trap)'), findsOneWidget);
+      expect(find.textContaining('วิธีจำ (Mnemonic)'), findsOneWidget);
+      expect(find.textContaining('IPA ·'), findsOneWidget);
+      await _tap(tester, find.text('ส่งเข้าคลินิกซ่อม'));
+      await _waitFor(tester, find.text('ฝึกจุดอ่อน'));
+      await _tap(tester, find.byType(BackButton).hitTestable().first);
       await _tap(tester, find.text('คำถามถัดไป'));
       await _waitFor(tester, find.text('platform'));
       await _tap(tester, find.text('ชานชาลา'));
@@ -163,7 +172,13 @@ void main() {
         matching: find.byType(BackButton),
       );
       await _tap(tester, listBack);
-      await _tap(tester, find.text('ความก้าวหน้า'));
+      await _tap(tester, find.byKey(const ValueKey('shell-drawer-button')));
+      final mastery = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('ความก้าวหน้า'),
+      );
+      await _reveal(tester, mastery, within: find.byType(Drawer));
+      await _tap(tester, mastery);
       final dashboard = find.byType(MasteryDashboardScreen);
       final historyRow = find.byKey(ValueKey('history-session:${original.id}'));
       await _reveal(tester, historyRow, within: dashboard);

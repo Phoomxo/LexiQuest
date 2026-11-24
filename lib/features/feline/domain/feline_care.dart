@@ -12,6 +12,7 @@ final class FelineCareProgress {
   static const careInterval = Duration(hours: 24);
   static const collarBondLevel = 2;
   static const collarReviewCoins = 3;
+  static const _careActionsPerBondLevel = 3;
 
   final int careActions;
   final int qualifyingReviewCoins;
@@ -19,7 +20,13 @@ final class FelineCareProgress {
   final DateTime? lastFedAtUtc;
   final DateTime? lastBrushedAtUtc;
 
-  int get bondLevel => 1 + careActions ~/ 3;
+  int get bondLevel => 1 + careActions ~/ _careActionsPerBondLevel;
+
+  double get collarBondProgress =>
+      (careActions / (_careActionsPerBondLevel * (collarBondLevel - 1))).clamp(
+        0.0,
+        1.0,
+      );
 
   bool get collarUnlocked =>
       bondLevel >= collarBondLevel &&

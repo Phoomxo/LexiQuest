@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../config/m3_theme.dart';
+import '../features/feline/domain/feline_care.dart';
 import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
 import '../features/progress/domain/progress_models.dart';
@@ -11,18 +12,23 @@ import '../runtime/field_feature.dart';
 import '../runtime/field_feature_registry.dart';
 import '../runtime/registries/feature_registry.dart';
 import '../services/ai_reading_content_adapter.dart';
+import '../widgets/adaptive_content_pane.dart';
 import '../widgets/handwriting_scratchpad.dart';
 
 import 'associative_reading_session_screen.dart';
 import 'categories_page.dart';
 import 'cefr_reading_menu_screen.dart';
 import 'fill_in_the_blanks_screen.dart';
+import 'focus_planner_panel.dart';
 import 'listening_practice_menu_screen.dart';
 import 'mastery_dashboard_screen.dart';
+import 'object_scanner_screen.dart';
 import 'quiz_screen.dart';
 import 'sentence_scramble_screen.dart';
 import 'select_category_for_quiz.dart';
 import '../navigation/app_routes.dart';
+import 'setting_screen.dart';
+import 'shadowing_challenge_screen.dart';
 import 'srs_flashcards_screen.dart';
 import 'weakness_clinic_screen.dart';
 import 'word_games_screen.dart';
@@ -35,6 +41,7 @@ class ChooseModeScreen extends StatefulWidget {
     this.featureRegistry,
     this.onOpenMenu,
     this.onOpenLibrary,
+    this.onOpenSanctuary,
     this.isActive = true,
   });
 
@@ -43,6 +50,7 @@ class ChooseModeScreen extends StatefulWidget {
   final FieldFeatureRegistry? featureRegistry;
   final VoidCallback? onOpenMenu;
   final VoidCallback? onOpenLibrary;
+  final VoidCallback? onOpenSanctuary;
   final bool isActive;
 
   @override
@@ -51,9 +59,11 @@ class ChooseModeScreen extends StatefulWidget {
 
 class _ChooseModeScreenState extends State<ChooseModeScreen> {
   Future<ProgressSnapshot>? _load;
+  Future<FelineCareProgress?>? _felineStatus;
   ProgressLoader? _loader;
   AppDependencies? _scope;
   StreamSubscription<void>? _ownerWrites;
+  bool _wasCurrent = false;
   bool _selectingCategory = false;
 
   ProgressLoader? get _currentLoader =>
@@ -80,6 +90,9 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final returned = widget.isActive && isCurrent && !_wasCurrent;
+    _wasCurrent = isCurrent;
     final scope = AppDependenciesScope.maybeOf(context);
     final changedScope = !identical(scope, _scope);
     if (changedScope) {
@@ -97,7 +110,10 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
         },
       );
     }
-    if (changedScope || _load == null || _currentLoader != _loader) {
+    if (returned ||
+        changedScope ||
+        _load == null ||
+        _currentLoader != _loader) {
       _load = _loadProgress();
     }
   }
@@ -125,6 +141,18 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
           )
         : Future<ProgressSnapshot>.sync(loader);
     next.ignore();
+    final scope = _scope;
+    final felineCare = scope?.felineCare;
+    _felineStatus = widget.onOpenSanctuary == null || felineCare == null
+        ? null
+        : next.then((progress) async {
+            final ownerId = progress.ownerId;
+            if (!mounted || !identical(scope, _scope) || ownerId == null) {
+              return null;
+            }
+            return felineCare.load(expectedOwnerId: ownerId);
+          });
+    _felineStatus?.ignore();
     return next;
   }
 
@@ -141,61 +169,27 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
   Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
 
   Widget _buildPage(BuildContext context) {
-    final canReview = _features.isVisible(FieldFeature.srs);
-    final canReading = _features.isVisible(FieldFeature.reading);
-    final width = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = width < 360
-        ? 16.0
-        : width < 600
-        ? 24.0
-        : ((width - 720) / 2).clamp(24.0, double.infinity).toDouble();
+    final canMastery = _features.isVisible(FieldFeature.mastery);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: M3Theme.rootAppBarToolbarHeight(context),
-        title: Text(
-          'ฝึกภาษา',
-          maxLines: 2,
-          softWrap: true,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        centerTitle: false,
-        titleSpacing: horizontalPadding,
-        actions: widget.onOpenMenu == null
-            ? null
-            : [
-                IconButton(
-                  key: const ValueKey<String>('shell-drawer-button'),
-                  tooltip: 'เปิดเมนูเพิ่มเติม',
-                  onPressed: widget.onOpenMenu,
-                  icon: const Icon(Icons.menu),
-                ),
-              ],
-      ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPadding,
-          24,
-          horizontalPadding,
-          24,
-        ),
-        children: [
-          FutureBuilder<ProgressSnapshot>(
+      body: SafeArea(
+        child: AdaptiveContentPane(
+          maxWidth: 720,
+          child: FutureBuilder<ProgressSnapshot>(
             future: _load,
             builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: LinearProgressIndicator(
-                    semanticsLabel: 'กำลังโหลดคำแนะนำการฝึก',
-                  ),
-                );
-              }
-              if (snapshot.hasError) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              final progress = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  _hero(context, progress, canMastery: canMastery),
+                  const SizedBox(height: 12),
+                  if (progress != null) ...[
+                    _mileage(context, progress),
+                    const SizedBox(height: 12),
+                    _nextAction(context, progress),
+                  ] else if (snapshot.hasError) ...[
                     Semantics(
                       liveRegion: true,
                       child: const Text('โหลดคำแนะนำการฝึกไม่สำเร็จ'),
@@ -205,210 +199,441 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                       icon: const Icon(Icons.refresh),
                       label: const Text('ลองอีกครั้ง'),
                     ),
+                  ] else
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'กำลังโหลดคำแนะนำการฝึก',
+                    ),
+                  const SizedBox(height: 12),
+                  _quickActions(context),
+                  const SizedBox(height: 16),
+                  Text(
+                    'ฝึกเพิ่มเติม',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  TextButton(
+                    onPressed: () => _push(
+                      context,
+                      M3Theme.porcelainPage(
+                        (context) => Scaffold(
+                          appBar: AppBar(
+                            toolbarHeight: M3Theme.appBarToolbarHeight(context),
+                            title: M3Theme.appBarTitle(context, 'เลือกวิธีฝึก'),
+                          ),
+                          body: ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: _activities(all: true),
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: const Text('ดูแบบฝึกทั้งหมด'),
+                  ),
+                  ..._activities(progress: progress),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hero(
+    BuildContext context,
+    ProgressSnapshot? progress, {
+    required bool canMastery,
+  }) {
+    final scope = AppDependenciesScope.maybeOf(context);
+    final title = Theme.of(context).textTheme.titleLarge;
+    final body = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: const Color(0xFFE8EBFA));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: M3Theme.primary,
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [M3Theme.primary, Color(0xFF292D77)],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'LEXIQUEST · DASHBOARD',
+                    style: body?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .6,
+                    ),
+                  ),
+                ),
+                if (canMastery)
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: 'ภาพรวมการเรียน',
+                    onPressed: () => _push(
+                      context,
+                      MasteryDashboardScreen(
+                        loader: widget.loader,
+                        featureRegistry: _features,
+                      ),
+                    ),
+                    icon: const Icon(Icons.insights_outlined),
+                  ),
+                IconButton(
+                  color: Colors.white,
+                  tooltip: 'ตั้งค่า',
+                  onPressed: () => _push(context, const SettingScreen()),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+                if (widget.onOpenMenu case final open?)
+                  IconButton(
+                    key: const ValueKey<String>('shell-drawer-button'),
+                    color: Colors.white,
+                    tooltip: 'เปิดเมนูเพิ่มเติม',
+                    onPressed: open,
+                    icon: const Icon(Icons.menu),
+                  ),
+              ],
+            ),
+            Semantics(
+              header: true,
+              child: Text(
+                progress == null
+                    ? 'ฝึกภาษา'
+                    : 'ฝึกภาษา · ระดับ ${progress.gameLevel}',
+                style: title?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _heroPill(
+                    Icons.local_fire_department_outlined,
+                    'สตรีค ${progress.streakDays} วันต่อเนื่อง',
+                    const Color(0xFFFFDF91),
+                  ),
+                  _heroPill(
+                    Icons.track_changes,
+                    'ฝึกจบ ${progress.completedSessions} รอบ',
+                    const Color(0xFFB9F5DF),
+                  ),
+                ],
+              ),
+            ],
+            if (scope?.focus != null || widget.onOpenSanctuary != null) ...[
+              const SizedBox(height: 10),
+              Material(
+                color: Colors.white.withValues(alpha: .13),
+                borderRadius: BorderRadius.circular(16),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  leading: const CircleAvatar(
+                    backgroundColor: M3Theme.surface,
+                    child: Icon(Icons.pets, color: M3Theme.primary),
+                  ),
+                  title: const Text(
+                    'น้องขาวมณี',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: FutureBuilder<FelineCareProgress?>(
+                    key: ObjectKey(_felineStatus),
+                    future: _felineStatus,
+                    builder: (context, snapshot) => Text(
+                      switch (snapshot.data) {
+                        final care? => 'ความผูกพันระดับ ${care.bondLevel}',
+                        _ when scope?.focus != null => 'จับเวลาและบันทึกรอบฝึก',
+                        _ => 'ดูแลน้องในสวนแมวมงคล',
+                      },
+                      style: body,
+                    ),
+                  ),
+                  trailing: scope?.focus == null
+                      ? const Icon(Icons.chevron_right, color: Colors.white)
+                      : IconButton(
+                          tooltip: 'จับเวลาฝึก',
+                          color: Colors.white,
+                          onPressed: () => showFocusPlanner(context),
+                          icon: const Icon(Icons.timer_outlined),
+                        ),
+                  onTap:
+                      widget.onOpenSanctuary ??
+                      (scope?.focus == null
+                          ? null
+                          : () => showFocusPlanner(context)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _heroPill(IconData icon, String label, Color color) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .16),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _mileage(BuildContext context, ProgressSnapshot progress) {
+    final total = progress.vocabularyWordCount;
+    final learned = progress.masteredWordCount;
+    final ratio = total == 0 ? 0.0 : (learned / total).clamp(0.0, 1.0);
+    return Card(
+      key: const ValueKey('word-mileage'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'วงแหวนก้าวคำศัพท์ (Word Mileage)',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ring = SizedBox.square(
+                  dimension: 96,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: ratio,
+                        strokeWidth: 9,
+                        backgroundColor: M3Theme.border,
+                        color: M3Theme.primary,
+                        semanticsLabel:
+                            'คำที่เรียนรู้แล้ว $learned จาก $total คำ',
+                      ),
+                      Center(
+                        child: Text(
+                          '${(ratio * 100).round()}%',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                final metrics = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (color, label) in [
+                      (M3Theme.primary, 'คำในคลัง $total คำ'),
+                      (M3Theme.mastery, 'จำได้แล้ว $learned คำ'),
+                      (
+                        M3Theme.momentumInk,
+                        'รอทบทวน ${progress.dueReviewCount} คำ',
+                      ),
+                      (M3Theme.muted, 'คะแนนสะสม ${progress.totalXp} XP'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          '• $label',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                   ],
                 );
-              }
-              final progress = snapshot.requireData;
-              final hasDue = canReview && progress.dueReviewCount > 0;
-              final canLibrary = _features.isVisible(FieldFeature.vocabulary);
-              final nextWord = progress.nextDueSpelling;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: M3Theme.primary,
-                      borderRadius: BorderRadius.circular(20),
+                if (constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(215)) {
+                  return Column(
+                    children: [ring, const SizedBox(height: 12), metrics],
+                  );
+                }
+                return Row(
+                  children: [
+                    ring,
+                    const SizedBox(width: 16),
+                    Expanded(child: metrics),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _nextAction(BuildContext context, ProgressSnapshot progress) {
+    final canReview = _features.isVisible(FieldFeature.srs);
+    final hasDue = canReview && progress.dueReviewCount > 0;
+    final canLibrary = _features.isVisible(FieldFeature.vocabulary);
+    final nextWord = progress.nextDueSpelling;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasDue || canLibrary)
+          FilledButton(
+            key: const ValueKey('learning-next-action'),
+            style: FilledButton.styleFrom(
+              backgroundColor: M3Theme.mastery,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 60),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
+            onPressed: hasDue
+                ? () => _push(
+                    context,
+                    SrsFlashcardsScreen(
+                      learning: _learning,
+                      expectedOwnerId: progress.ownerId,
                     ),
+                  )
+                : _openLibrary,
+            child: Row(
+              children: [
+                const Icon(Icons.bolt_outlined),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hasDue
+                            ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
+                            : progress.vocabularyWordCount == 0
+                            ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
+                            : canReview
+                            ? 'ทบทวนครบแล้ว'
+                            : 'ฝึกจากคลังคำศัพท์',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      if (hasDue && progress.nextDueCategoryName != null)
+                        Text('จากชุด ${progress.nextDueCategoryName}'),
+                      if (hasDue && nextWord != null) Text(nextWord),
+                      Text(
+                        hasDue
+                            ? (nextWord == null
+                                  ? 'ทบทวน ${progress.dueReviewCount} คำ'
+                                  : 'ทบทวนคำนี้')
+                            : 'เลือกชุดคำศัพท์',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward, size: 18),
+              ],
+            ),
+          )
+        else
+          Text(
+            _features.isVisible(FieldFeature.reading)
+                ? 'เลือกกิจกรรมอ่านด้านล่าง'
+                : 'ยังไม่มีกิจกรรมที่เปิดใช้งานในหน้านี้',
+          ),
+      ],
+    );
+  }
+
+  Widget _quickActions(BuildContext context) {
+    final actions = [
+      if (_features.isVisible(FieldFeature.objectScanner))
+        (
+          Icons.photo_camera_outlined,
+          'สแกนวัตถุ AI',
+          const ObjectScannerScreen(),
+        ),
+      if (_features.isVisible(FieldFeature.speechPractice))
+        (Icons.mic_none, 'ฝึกออกเสียง', const ShadowingChallengeScreen()),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = actions.length == 1 || constraints.maxWidth < 250
+            ? constraints.maxWidth
+            : (constraints.maxWidth - 8) / 2;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (icon, label, destination) in actions)
+              SizedBox(
+                width: width,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _push(context, destination),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (progress.vocabularyWordCount > 0) ...[
-                            SizedBox.square(
-                              dimension: 48,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  SizedBox.expand(
-                                    child: CircularProgressIndicator(
-                                      value:
-                                          (progress.masteredWordCount /
-                                                  progress.vocabularyWordCount)
-                                              .clamp(0.0, 1.0),
-                                      backgroundColor: Colors.white24,
-                                      color: Colors.white,
-                                      semanticsLabel:
-                                          'คำที่เรียนรู้แล้ว ${progress.masteredWordCount} จาก ${progress.vocabularyWordCount} คำ',
-                                    ),
-                                  ),
-                                  const Icon(
-                                    Icons.menu_book_outlined,
-                                    color: Colors.white,
-                                  ),
-                                ],
-                              ),
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundColor: M3Theme.primary.withValues(
+                              alpha: .08,
                             ),
-                            const SizedBox(width: 12),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  hasDue
-                                      ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
-                                      : progress.vocabularyWordCount == 0
-                                      ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
-                                      : canReview
-                                      ? 'ทบทวนครบแล้ว'
-                                      : 'เลือกกิจกรรมฝึกภาษา',
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                ),
-                                if (progress.vocabularyWordCount > 0)
-                                  Text(
-                                    'คลังคำศัพท์ ${progress.vocabularyWordCount} คำ · จำได้แล้ว ${progress.masteredWordCount} คำ',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: Colors.white),
-                                  ),
-                              ],
-                            ),
+                            child: Icon(icon, color: M3Theme.primary, size: 18),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            label,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  if (hasDue)
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (progress.nextDueCategoryName
-                              case final categoryName?) ...[
-                            Text(
-                              'จากชุด $categoryName',
-                              style: Theme.of(
-                                context,
-                              ).textTheme.bodyMedium?.copyWith(fontSize: 15),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          if (nextWord != null) ...[
-                            Text(
-                              'ลองนึกความหมายก่อนเปิดคำแปล',
-                              style: Theme.of(
-                                context,
-                              ).textTheme.bodyMedium?.copyWith(fontSize: 15),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              nextWord,
-                              style: Theme.of(context).textTheme.headlineLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: M3Theme.mastery,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(165, 48),
-                                textStyle: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              onPressed: () => _push(
-                                context,
-                                SrsFlashcardsScreen(learning: _learning),
-                              ),
-                              icon: const Icon(Icons.event_repeat_outlined),
-                              label: Text(
-                                nextWord == null
-                                    ? 'ทบทวน ${progress.dueReviewCount} คำ'
-                                    : 'ทบทวนคำนี้',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (canLibrary) ...[
-                    Text(
-                      progress.vocabularyWordCount == 0
-                          ? 'เก็บคำที่อยากใช้ แล้วนำคำในชุดนั้นมาฝึก'
-                          : 'ฝึกเพิ่มได้จากชุดคำศัพท์ของคุณ',
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _openLibrary,
-                      icon: const Icon(Icons.menu_book_outlined),
-                      label: const Text('เลือกชุดคำศัพท์'),
-                    ),
-                  ] else if (canReading)
-                    const Text('เลือกกิจกรรมอ่านด้านล่าง')
-                  else
-                    const Text('ยังไม่มีกิจกรรมที่เปิดใช้งานในหน้านี้'),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 48),
-          Text(
-            'ฝึกเพิ่มเติม',
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 24),
-          FutureBuilder<ProgressSnapshot>(
-            future: _load,
-            builder: (_, snapshot) => Column(
-              children: _activities(
-                progress:
-                    snapshot.connectionState == ConnectionState.done &&
-                        !snapshot.hasError
-                    ? snapshot.data
-                    : null,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => _push(
-              context,
-              Scaffold(
-                appBar: AppBar(
-                  toolbarHeight: M3Theme.appBarToolbarHeight(context),
-                  title: M3Theme.appBarTitle(context, 'เลือกวิธีฝึก'),
-                ),
-                body: ListView(
-                  padding: EdgeInsets.all(horizontalPadding),
-                  children: _activities(all: true),
                 ),
               ),
-            ),
-            child: const Text('ดูแบบฝึกทั้งหมด'),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -448,26 +673,6 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
         ),
       ],
       if (all && _wordPracticeVisible) ...[
-        if (_learning?.supportsDurableQuiz == true &&
-            AppDependenciesScope.maybeOf(context)?.vocabulary != null)
-          _LearningTile(
-            icon: Icons.extension_outlined,
-            title: 'เกมฝึกคำ',
-            subtitle: 'เรียงตัวอักษรหรือเรียงคำจากชุดของคุณ',
-            onTap: () {
-              final practice = ModalRoute.of(context);
-              final navigator = Navigator.of(context);
-              _push(
-                context,
-                WordGamesScreen(
-                  featureRegistry: _features,
-                  onReturnPractice: () => navigator.popUntil(
-                    (route) => identical(route, practice) || route.isFirst,
-                  ),
-                ),
-              );
-            },
-          ),
         if (_learning?.supportsDurableQuiz == true)
           for (final (kind, title) in [
             (QuizPromptKind.clozeChoice, 'เติมคำในประโยคแบบเลือก'),
@@ -518,15 +723,35 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
             ListeningPracticeMenuScreen(fieldFeatures: _features),
           ),
         ),
-      if (all &&
-          canReading &&
+      if (_wordPracticeVisible &&
+          _learning?.supportsDurableQuiz == true &&
+          AppDependenciesScope.maybeOf(context)?.vocabulary != null)
+        _LearningTile(
+          icon: Icons.extension_outlined,
+          title: all ? 'เกมฝึกคำ' : 'เกมคำศัพท์',
+          subtitle: 'เรียงตัวอักษรหรือเรียงคำจากชุดของคุณ',
+          onTap: () {
+            final practice = ModalRoute.of(context);
+            final navigator = Navigator.of(context);
+            _push(
+              context,
+              WordGamesScreen(
+                featureRegistry: _features,
+                onReturnPractice: () => navigator.popUntil(
+                  (route) => identical(route, practice) || route.isFirst,
+                ),
+              ),
+            );
+          },
+        ),
+      if (canReading &&
           (AppDependenciesScope.maybeOf(
                 context,
               )?.features.isVisible(Feature.reading) ??
               true))
         _LearningTile(
           icon: Icons.library_books_outlined,
-          title: 'อ่านและแต่งประโยค',
+          title: all ? 'อ่านและแต่งประโยค' : 'อ่านบทความ CEFR',
           subtitle: 'เลือกบัตรคำหรือบทอ่านตัวอย่างตามระดับ',
           onTap: () {
             final home = ModalRoute.of(context);
@@ -562,10 +787,12 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
             ),
           ),
         ),
-      if (canWeakness && (all || progress?.weaknesses.isNotEmpty == true))
+      if (canWeakness)
         _LearningTile(
           icon: Icons.healing_outlined,
-          title: 'ฝึกคำที่ตอบผิด',
+          title: all || progress?.weaknesses.isNotEmpty == true
+              ? 'ฝึกคำที่ตอบผิด'
+              : 'คลินิกจุดอ่อน',
           subtitle: 'ฝึกคำที่เคยตอบผิดได้โดยไม่ต้องรอวันทบทวน',
           onTap: () => _push(
             context,
@@ -850,7 +1077,6 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
       context,
       AppPage<void>(name: 'learning/activity', builder: (_) => screen),
     );
-    _refresh();
   }
 }
 

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../config/m3_theme.dart';
+import '../features/rewards/application/reward_use_cases.dart';
 import '../features/motivation/domain/study_preferences.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/app_runtime_status.dart';
@@ -14,6 +16,8 @@ import 'ai_tutor_screen.dart';
 import 'categories_page.dart';
 import 'cefr_article_reader_screen.dart';
 import 'choose_mode_screen.dart';
+import 'feline_sanctuary_screen.dart';
+import 'learning_world_map_screen.dart';
 import 'mastery_dashboard_screen.dart';
 import 'gemini_settings_screen.dart';
 import 'ghost_shadow_duel_screen.dart';
@@ -24,13 +28,14 @@ import 'setting_screen.dart';
 import 'shadowing_challenge_screen.dart';
 import 'shop_page.dart';
 import 'study_preferences_panel.dart';
+import 'word_games_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({
     super.key,
     this.initialIndex = 0,
     this.featureRegistry,
-    this.useIosTabBar = false,
+    this.useIosTabBar = true,
   });
 
   final int initialIndex;
@@ -56,8 +61,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final selected = _entries.elementAtOrNull(_currentIndex)?.label;
     _entries = _buildEntries(_fieldFeatures(context));
-    _currentIndex = _currentIndex.clamp(0, _entries.length - 1);
+    final preserved = _entries.indexWhere((entry) => entry.label == selected);
+    _currentIndex = preserved >= 0
+        ? preserved
+        : _currentIndex.clamp(0, _entries.length - 1);
     final scope = AppDependenciesScope.maybeOf(context);
     final session = scope?.account?.currentSession;
     if (scope != null &&
@@ -146,9 +155,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         features.isVisible(FieldFeature.srs) ||
         features.isVisible(FieldFeature.reading);
     final showLibrary = features.isVisible(FieldFeature.vocabulary);
-    final progressIndex = (showPractice ? 1 : 0) + (showLibrary ? 1 : 0);
-    final profileIndex =
-        progressIndex + (features.isVisible(FieldFeature.mastery) ? 1 : 0);
+    final showJourney = features.isVisible(FieldFeature.reading);
+    final showArcade = features.isVisible(FieldFeature.quiz) && showLibrary;
+    final showSanctuary =
+        features.isVisible(FieldFeature.shop) ||
+        features.isVisible(FieldFeature.achievements);
     return [
       if (showPractice)
         _NavigationEntry(
@@ -156,39 +167,63 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             featureRegistry: features,
             onOpenMenu: _openDrawer,
             onOpenLibrary: _openLibrary,
+            onOpenSanctuary: showSanctuary ? _openSanctuary : null,
             isActive: _currentIndex == 0,
           ),
           icon: Icons.school_outlined,
           selectedIcon: Icons.school,
-          label: 'ฝึกภาษา',
+          label: 'เรียน',
+        ),
+      if (showJourney)
+        _NavigationEntry(
+          screen: LearningWorldMapScreen(onOpenMenu: _openDrawer),
+          icon: Icons.map_outlined,
+          selectedIcon: Icons.map,
+          label: 'ผจญภัย',
         ),
       if (showLibrary)
         _NavigationEntry(
-          screen: CategoriesPage(onOpenMenu: _openDrawer),
+          screen: CategoriesPage(
+            onOpenMenu: _openDrawer,
+            featureRegistry: features,
+          ),
           icon: Icons.menu_book_outlined,
           selectedIcon: Icons.menu_book,
-          label: 'คลังคำศัพท์',
+          label: 'คลังคำ',
         ),
-      if (features.isVisible(FieldFeature.mastery))
+      if (showArcade)
         _NavigationEntry(
-          screen: MasteryDashboardScreen(
+          screen: WordGamesScreen(
             featureRegistry: features,
             onOpenMenu: _openDrawer,
-            isActive: _currentIndex == progressIndex,
           ),
-          icon: Icons.analytics_outlined,
-          selectedIcon: Icons.analytics,
-          label: 'ความก้าวหน้า',
+          icon: Icons.sports_esports_outlined,
+          selectedIcon: Icons.sports_esports,
+          label: 'อาร์เคด',
         ),
-      _NavigationEntry(
-        screen: ProfileSettingsScreen(
-          onOpenMenu: _openDrawer,
-          isActive: _currentIndex == profileIndex,
+      if (showSanctuary)
+        _NavigationEntry(
+          screen: _SanctuaryWorkspace(
+            onOpenMenu: _openDrawer,
+            onOpenShop: features.isVisible(FieldFeature.shop)
+                ? () => _pushDestination('rewards/shop', const ShopPage())
+                : null,
+          ),
+          icon: Icons.pets_outlined,
+          selectedIcon: Icons.pets,
+          label: 'แมวขาว',
         ),
-        icon: Icons.person_outlined,
-        selectedIcon: Icons.person,
-        label: 'บัญชี',
-      ),
+      if (!showPractice &&
+          !showJourney &&
+          !showLibrary &&
+          !showArcade &&
+          !showSanctuary)
+        _NavigationEntry(
+          screen: ProfileSettingsScreen(onOpenMenu: _openDrawer),
+          icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          label: 'บัญชี',
+        ),
     ];
   }
 
@@ -233,8 +268,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     if (index >= 0) _selectDestination(index);
   }
 
+  void _openSanctuary() {
+    final index = _entries.indexWhere(
+      (entry) => entry.screen is _SanctuaryWorkspace,
+    );
+    if (index >= 0) _selectDestination(index);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final features = _fieldFeatures(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -245,7 +289,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             constraints.maxHeight >= 480;
         final content = IndexedStack(
           index: _currentIndex,
-          children: [for (final entry in _entries) entry.screen],
+          children: [
+            for (final (index, entry) in _entries.indexed)
+              TickerMode(
+                key: ValueKey(entry.label),
+                enabled: index == _currentIndex,
+                child: entry.screen,
+              ),
+          ],
         );
 
         return Scaffold(
@@ -264,6 +315,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       if (useRail) ...[
                         SafeArea(
                           child: NavigationRail(
+                            scrollable: true,
                             selectedIndex: _currentIndex,
                             onDestinationSelected: _selectDestination,
                             labelType: NavigationRailLabelType.all,
@@ -395,6 +447,23 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         const ExportCenterScreen(),
                       ),
                     ),
+                  if (features.isVisible(FieldFeature.mastery))
+                    ListTile(
+                      leading: const Icon(Icons.analytics_outlined),
+                      title: const Text('ความก้าวหน้า'),
+                      onTap: () => _pushDestination(
+                        'learning/mastery',
+                        MasteryDashboardScreen(featureRegistry: features),
+                      ),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: const Text('บัญชี'),
+                    onTap: () => _pushDestination(
+                      'profile',
+                      const ProfileSettingsScreen(),
+                    ),
+                  ),
                   ListTile(
                     leading: const Icon(Icons.settings),
                     title: const Text('ตั้งค่า'),
@@ -432,13 +501,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ? IosTranslucentTabBar(
                   currentIndex: _currentIndex,
                   onTap: _selectDestination,
-                  items: [
+                  destinations: [
                     for (final entry in _entries)
-                      IosTabItem(
-                        label: entry.label == 'ฝึกภาษา'
-                            ? 'หน้าหลัก'
-                            : entry.label,
-                        iconType: _mapIconType(entry.icon),
+                      NavigationDestination(
+                        icon: Icon(entry.icon),
+                        selectedIcon: Icon(entry.selectedIcon),
+                        label: entry.label,
                       ),
                   ],
                 )
@@ -457,20 +525,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         );
       },
     );
-  }
-
-  IosIconType _mapIconType(IconData icon) {
-    if (icon == Icons.school_outlined ||
-        icon == Icons.school ||
-        icon == Icons.home_outlined ||
-        icon == Icons.home) {
-      return IosIconType.home;
-    } else if (icon == Icons.menu_book_outlined || icon == Icons.menu_book) {
-      return IosIconType.library;
-    } else if (icon == Icons.analytics_outlined || icon == Icons.analytics) {
-      return IosIconType.chart;
-    }
-    return IosIconType.profile;
   }
 
   void _selectDestination(int index) {
@@ -517,6 +571,104 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ],
     );
   }
+}
+
+class _SanctuaryWorkspace extends StatefulWidget {
+  const _SanctuaryWorkspace({
+    required this.onOpenMenu,
+    required this.onOpenShop,
+  });
+
+  final VoidCallback onOpenMenu;
+  final VoidCallback? onOpenShop;
+
+  @override
+  State<_SanctuaryWorkspace> createState() => _SanctuaryWorkspaceState();
+}
+
+class _SanctuaryWorkspaceState extends State<_SanctuaryWorkspace> {
+  AppDependencies? _scope;
+  StreamSubscription<void>? _ownerWrites;
+  Future<String?>? _owner;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (identical(scope, _scope)) return;
+    _scope = scope;
+    unawaited(_ownerWrites?.cancel());
+    _owner = _resolveOwner(scope);
+    _ownerWrites = scope?.watchLocalOwnerWrites()?.listen(
+      (_) {
+        if (mounted && identical(scope, _scope)) {
+          setState(() {
+            _owner = _resolveOwner(scope);
+          });
+        }
+      },
+      onError: (Object _) {
+        if (mounted && identical(scope, _scope)) {
+          setState(() => _owner = null);
+        }
+      },
+    );
+  }
+
+  Future<String?> _resolveOwner(AppDependencies? scope) async {
+    final RewardUseCases? rewards = scope?.rewards;
+    if (rewards == null) return null;
+    if (scope?.database != null) return scope!.readActiveOwnerId();
+    return (await rewards.loadSession()).ownerId;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownerWrites?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: _owner,
+    builder: (context, snapshot) {
+      final scope = _scope;
+      final rewards = scope?.rewards;
+      final ownerId = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data
+          : null;
+      if (rewards != null && ownerId != null) {
+        return FelineSanctuaryScreen(
+          key: ObjectKey(_owner),
+          rewards: rewards,
+          expectedOwnerId: ownerId,
+          felineCare: scope?.felineCare,
+          onOpenMenu: widget.onOpenMenu,
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(
+          title: M3Theme.appBarTitle(context, 'สวนแมวมงคล'),
+          actions: [M3Theme.shellMenuButton(widget.onOpenMenu)],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              snapshot.connectionState == ConnectionState.waiting
+                  ? 'กำลังโหลดสวนแมว'
+                  : 'สวนแมวยังไม่พร้อมใช้งาน',
+            ),
+            if (widget.onOpenShop case final openShop?)
+              OutlinedButton(
+                onPressed: openShop,
+                child: const Text('ร้านค้ารางวัล'),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 final class _NavigationEntry {

@@ -9,19 +9,29 @@ import '../features/vocabulary/domain/vocabulary_category.dart';
 import '../features/vocabulary/domain/vocabulary_failure.dart';
 import '../features/vocabulary/domain/vocabulary_word.dart';
 import '../runtime/app_dependencies.dart';
+import '../runtime/field_feature.dart';
+import '../runtime/field_feature_registry.dart';
+import '../runtime/registries/feature_registry.dart';
 import '../navigation/app_routes.dart';
 import '../widgets/adaptive_content_pane.dart';
 import 'add_multiple_words_screen.dart';
 import 'learning_pack_catalog_screen.dart';
+import 'quiz_screen.dart';
 import 'review_desk_screen.dart';
 import 'vocab_list_screen.dart';
 import 'wordbook_import_screen.dart';
 
 class CategoriesPage extends StatefulWidget {
-  const CategoriesPage({super.key, this.vocabulary, this.onOpenMenu});
+  const CategoriesPage({
+    super.key,
+    this.vocabulary,
+    this.onOpenMenu,
+    this.featureRegistry,
+  });
 
   final VocabularyUseCases? vocabulary;
   final VoidCallback? onOpenMenu;
+  final FieldFeatureRegistry? featureRegistry;
 
   @override
   State<CategoriesPage> createState() => _CategoriesPageState();
@@ -104,7 +114,9 @@ class _CategoriesPageState extends State<CategoriesPage> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final scopedVocabulary = _useCases(context);
     final useCases = _ownerSubscription != null && _ownerId == null
         ? null
@@ -158,11 +170,15 @@ class _CategoriesPageState extends State<CategoriesPage> {
           (compact
                   ? Theme.of(context).textTheme.titleLarge
                   : Theme.of(context).textTheme.headlineLarge)
-              ?.copyWith(fontWeight: FontWeight.w700),
+              ?.copyWith(
+                fontSize: compact ? 20 : null,
+                height: compact && !largeText ? 1.55 : null,
+                fontWeight: FontWeight.w700,
+              ),
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: M3Theme.rootAppBarToolbarHeight(context),
+        toolbarHeight: M3Theme.appBarToolbarHeight(context),
         centerTitle: false,
         titleSpacing: compact ? 12 : 24,
         title: compact && !largeText
@@ -178,16 +194,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
           if (useCases != null)
             IconButton(
               tooltip: 'เลือกชุดคำศัพท์',
-              onPressed: () {
-                if (ModalRoute.isCurrentOf(context) != true) return;
-                AppNavigator.pushPage<void>(
-                  context,
-                  AppPage<void>(
-                    name: 'vocabulary/learning-packs',
-                    builder: (_) => const LearningPackCatalogScreen(),
-                  ),
-                );
-              },
+              onPressed: () => _openLearningPacks(context),
               icon: const Icon(Icons.collections_bookmark_outlined),
             ),
           if (widget.onOpenMenu != null)
@@ -222,7 +229,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       ),
                     ),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                     sliver: SliverToBoxAdapter(
                       child: SearchBar(
                         key: const ValueKey('category-search'),
@@ -233,12 +240,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
                           Colors.transparent,
                         ),
                         backgroundColor: WidgetStatePropertyAll(
-                          Theme.of(context).colorScheme.surface,
+                          const Color(0xFFF0F2F9),
                         ),
-                        constraints: const BoxConstraints(minHeight: 58),
+                        constraints: const BoxConstraints(minHeight: 48),
                         shape: WidgetStatePropertyAll(
                           RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(28),
                             side: BorderSide(
                               color: Theme.of(context).colorScheme.outline,
                             ),
@@ -259,23 +266,35 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                     sliver: SliverToBoxAdapter(
-                      child: Wrap(
-                        spacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            key: const ValueKey('library-level-filter'),
-                            onPressed: () =>
-                                _chooseLevel(context, useCases, libraryContext),
-                            icon: const Icon(Icons.filter_list),
-                            label: Text(
-                              _cefrLevel == null
-                                  ? 'เลือกระดับภาษา'
-                                  : 'เลือกระดับภาษา · $_cefrLevel',
+                      child: SingleChildScrollView(
+                        key: const ValueKey('library-cefr-strip'),
+                        scrollDirection: Axis.horizontal,
+                        child: Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            FilterChip(
+                              label: const Text('ทั้งหมด'),
+                              selected: _cefrLevel == null,
+                              onSelected: (_) =>
+                                  _setLevel(useCases, libraryContext, null),
                             ),
-                          ),
-                          if (!largeText)
+                            OutlinedButton.icon(
+                              key: const ValueKey('library-level-filter'),
+                              onPressed: () => _chooseLevel(
+                                context,
+                                useCases,
+                                libraryContext,
+                              ),
+                              icon: const Icon(Icons.filter_list),
+                              label: Text(
+                                _cefrLevel == null
+                                    ? 'เลือกระดับภาษา'
+                                    : 'เลือกระดับภาษา · $_cefrLevel',
+                              ),
+                            ),
                             for (final level in CefrLevel.values)
                               if (level != CefrLevel.unknown)
                                 FilterChip(
@@ -293,13 +312,24 @@ class _CategoriesPageState extends State<CategoriesPage> {
                                     value ? level.name.toUpperCase() : null,
                                   ),
                                 ),
-                          if (_cefrLevel != null)
-                            TextButton(
-                              onPressed: () =>
-                                  _setLevel(useCases, libraryContext, null),
-                              child: const Text('ล้างตัวกรอง'),
-                            ),
-                          if (ownerId != null)
+                            if (_cefrLevel != null)
+                              TextButton(
+                                onPressed: () =>
+                                    _setLevel(useCases, libraryContext, null),
+                                child: const Text('ล้างตัวกรอง'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (ownerId != null)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverToBoxAdapter(
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
                             OutlinedButton.icon(
                               onPressed: () => AppNavigator.pushPage<void>(
                                 context,
@@ -329,37 +359,36 @@ class _CategoriesPageState extends State<CategoriesPage> {
                               icon: const Icon(Icons.file_upload_outlined),
                               label: const Text('นำเข้าชุดคำ'),
                             ),
-                          if (ownerId != null &&
-                              ReviewDeskScreen.available(_dependencies))
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                if (!identical(
-                                      libraryContext,
-                                      _libraryContext,
-                                    ) ||
-                                    !_isCurrent(useCases)) {
-                                  return;
-                                }
-                                AppNavigator.pushPage<void>(
-                                  context,
-                                  AppPage<void>(
-                                    name: 'learning/review-desk',
-                                    builder: (_) => ReviewDeskScreen(
-                                      learning: learning!,
-                                      expectedOwnerId: ownerId,
+                            if (ReviewDeskScreen.available(_dependencies))
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  if (!identical(
+                                        libraryContext,
+                                        _libraryContext,
+                                      ) ||
+                                      !_isCurrent(useCases)) {
+                                    return;
+                                  }
+                                  AppNavigator.pushPage<void>(
+                                    context,
+                                    AppPage<void>(
+                                      name: 'learning/review-desk',
+                                      builder: (_) => ReviewDeskScreen(
+                                        learning: learning!,
+                                        expectedOwnerId: ownerId,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                              icon: const Icon(Icons.history),
-                              label: const Text('ทบทวนคำศัพท์'),
-                            ),
-                        ],
+                                  );
+                                },
+                                icon: const Icon(Icons.history),
+                                label: const Text('ทบทวนคำศัพท์'),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     sliver: SliverToBoxAdapter(
                       child: Wrap(
                         alignment: WrapAlignment.spaceBetween,
@@ -389,7 +418,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                     sliver: StreamBuilder<List<VocabularyCategorySummary>>(
                       key: ValueKey(libraryContext),
                       stream: _categories,
@@ -427,13 +456,23 @@ class _CategoriesPageState extends State<CategoriesPage> {
                         }
                         final level = _cefrLevel;
                         if (snapshot.requireData.isEmpty && level == null) {
-                          return const SliverFillRemaining(
+                          return SliverFillRemaining(
                             hasScrollBody: false,
-                            child: Center(
-                              child: Text(
-                                'ยังไม่มีหมวดหมู่\nเพิ่มหมวดหมู่เพื่อเริ่มเก็บคำศัพท์',
-                                textAlign: TextAlign.center,
-                              ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Text(
+                                  'ยังไม่มีหมวดหมู่\nเพิ่มหมวดหมู่เพื่อเริ่มเก็บคำศัพท์',
+                                  textAlign: TextAlign.center,
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _openLearningPacks(context),
+                                  icon: const Icon(
+                                    Icons.collections_bookmark_outlined,
+                                  ),
+                                  label: const Text('ดูชุดเรียนตัวอย่าง'),
+                                ),
+                              ],
                             ),
                           );
                         }
@@ -628,7 +667,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
     List<VocabularyCategorySummary> summaries,
   ) => SliverList.separated(
     itemCount: summaries.length,
-    separatorBuilder: (_, _) => const Divider(),
+    separatorBuilder: (_, _) => const SizedBox(height: 10),
     itemBuilder: (context, index) =>
         _categoryTile(context, useCases, summaries[index]),
   );
@@ -639,34 +678,114 @@ class _CategoriesPageState extends State<CategoriesPage> {
     VocabularyCategorySummary summary,
   ) {
     final category = summary.category;
-    return ListTile(
-      minTileHeight: 98,
-      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-      leading: const Icon(Icons.folder_outlined),
-      title: Text(
-        category.name,
-        style: Theme.of(
-          context,
-        ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    final scope = _dependencies;
+    final learning = scope?.learning;
+    final features = widget.featureRegistry ?? scope?.fieldFeatures;
+    final canPractice =
+        summary.wordCount > 0 &&
+        learning != null &&
+        features?.isVisible(FieldFeature.quiz) == true &&
+        scope!.features.isVisible(Feature.quiz);
+    final levels = summary.cefrLevels.toList()..sort();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                category.name,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: summary.previewSpellings.isEmpty
+                  ? null
+                  : Text(summary.previewSpellings.join(' · ')),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'ตัวเลือกชุด ${category.name}',
+                onSelected: (_) => _confirmDelete(context, useCases, category),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('ลบชุดคำศัพท์'),
+                  ),
+                ],
+              ),
+              onTap: () => _openCategory(context, useCases, category),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _deckBadge('${summary.wordCount} คำ', M3Theme.primary),
+                _deckBadge(
+                  levels.isEmpty
+                      ? 'ยังไม่ระบุ CEFR'
+                      : 'CEFR ${levels.join(' · ')}',
+                  M3Theme.mastery,
+                ),
+              ],
+            ),
+            if (canPractice)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FilledButton(
+                  key: ValueKey('library-practice:${category.id}'),
+                  onPressed: () {
+                    if (!identical(scope, _dependencies) ||
+                        !_isCurrent(useCases) ||
+                        _ownerId != category.ownerId) {
+                      return;
+                    }
+                    AppNavigator.pushPage<void>(
+                      context,
+                      AppPage<void>(
+                        name: 'vocabulary/category/practice',
+                        builder: (_) => QuizScreen(
+                          categoryId: category.id,
+                          categoryName: category.name,
+                          expectedOwnerId: category.ownerId,
+                          learning: learning,
+                          featureRegistry: features,
+                          configureRound: learning.supportsDurableQuiz,
+                          returnLabel: 'กลับคลังคำ',
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('เริ่มฝึกฝน →'),
+                ),
+              ),
+          ],
+        ),
       ),
-      subtitle: Text(
-        '${summary.wordCount} คำ${summary.previewSpellings.isEmpty ? '' : ' · ${summary.previewSpellings.join(' · ')}'}',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15),
+    );
+  }
+
+  Widget _deckBadge(String text, Color color) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontWeight: FontWeight.w700),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PopupMenuButton<String>(
-            tooltip: 'ตัวเลือกชุด ${category.name}',
-            onSelected: (_) => _confirmDelete(context, useCases, category),
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'delete', child: Text('ลบชุดคำศัพท์')),
-            ],
-          ),
-          const Icon(Icons.chevron_right),
-        ],
+    ),
+  );
+
+  void _openLearningPacks(BuildContext context) {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    AppNavigator.pushPage<void>(
+      context,
+      AppPage<void>(
+        name: 'vocabulary/learning-packs',
+        builder: (_) => const LearningPackCatalogScreen(),
       ),
-      onTap: () => _openCategory(context, useCases, category),
     );
   }
 

@@ -46,7 +46,12 @@ typedef _JourneyProgress = ({
 });
 
 class LearningWorldMapScreen extends StatefulWidget {
-  const LearningWorldMapScreen({super.key, this.sampleDeck = false});
+  const LearningWorldMapScreen({
+    super.key,
+    this.sampleDeck = false,
+    this.onOpenMenu,
+  });
+  final VoidCallback? onOpenMenu;
 
   final bool sampleDeck;
 
@@ -396,7 +401,9 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
@@ -405,6 +412,9 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
           widget.sampleDeck ? 'เลือกคำตามระดับ' : 'แผนที่การเรียนรู้',
         ),
         centerTitle: true,
+        actions: [
+          if (widget.onOpenMenu case final open?) M3Theme.shellMenuButton(open),
+        ],
       ),
       body: AdaptiveContentPane(
         child: SafeArea(

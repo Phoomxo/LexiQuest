@@ -60,7 +60,7 @@ void main() {
           expect(tester.state(find.byType(WeaknessClinicScreen)), same(state));
           expect(find.text('private-A'), findsNothing);
           expect(find.text('อ่านข้อมูลจุดอ่อนไม่สำเร็จ'), findsOneWidget);
-          expect(find.text('ฝึกคำที่ผิด (1)'), findsNothing);
+          expect(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'), findsNothing);
           expect(a.repository.calls, 0);
         } finally {
           await _dispose(tester, [a]);
@@ -112,7 +112,7 @@ void main() {
           await _pumpUntil(tester, find.text('private-A'));
           final button = find.widgetWithText(
             review ? OutlinedButton : FilledButton,
-            review ? 'ทบทวนคำที่ถึงกำหนด (1)' : 'ฝึกคำที่ผิด (1)',
+            review ? 'ทบทวนคำที่ถึงกำหนด (1)' : 'เริ่มคอร์สบำบัดจุดอ่อนรวม (1)',
           );
           final callback = tester.widget<ButtonStyleButton>(button).onPressed!;
           final state = tester.state(find.byType(WeaknessClinicScreen));
@@ -139,7 +139,7 @@ void main() {
     try {
       await tester.pumpWidget(_app(a));
       await _pumpUntil(tester, find.text('private-A'));
-      await tester.tap(find.text('ฝึกคำที่ผิด (1)'));
+      await tester.tap(find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)'));
       await tester.pumpAndSettle();
       final quiz = tester.widget<QuizScreen>(find.byType(QuizScreen));
       expect(quiz.wordIds, ['word-A']);

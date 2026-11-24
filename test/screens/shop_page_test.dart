@@ -178,7 +178,7 @@ void main() {
     await _waitFor(tester, find.text('เหรียญคงเหลือ 100 เหรียญ'));
     await tester.pumpAndSettle();
 
-    final feed = find.widgetWithText(OutlinedButton, 'ให้อาหาร');
+    final feed = find.widgetWithText(ListTile, 'ให้อาหาร');
     await _bringIntoView(tester, feed);
     expect(tester.getSize(feed).height, greaterThanOrEqualTo(48));
     await tester.tap(feed);
@@ -187,14 +187,13 @@ void main() {
     expect(find.text('ขาวมณีกินอาหารแล้ว'), findsOneWidget);
     expect(
       tester
-          .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'ให้อาหารแล้ว'),
-          )
-          .onPressed,
+          .widget<ListTile>(find.widgetWithText(ListTile, 'ให้อาหารแล้ว'))
+          .onTap,
       isNull,
     );
 
-    final brush = find.widgetWithText(OutlinedButton, 'แปรงขน');
+    final brush = find.widgetWithText(ListTile, 'แปรงขน');
+    await tester.scrollUntilVisible(brush, -160);
     await _bringIntoView(tester, brush);
     await tester.tap(brush);
     await _waitFor(tester, find.text('ขาวมณีหลับตาอย่างสบาย'));
@@ -209,7 +208,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    final wardrobe = find.widgetWithText(TextButton, 'แต่งโปรไฟล์');
+    final wardrobe = find.widgetWithText(FilledButton, 'แต่งโปรไฟล์');
+    await tester.scrollUntilVisible(wardrobe, 160);
     await _bringIntoView(tester, wardrobe);
     expect(find.text('ของตกแต่งโปรไฟล์ที่สะสม 1 ชิ้น'), findsOneWidget);
     await tester.tap(wardrobe);
@@ -317,7 +317,9 @@ void main() {
     expect(unlocked.qualifyingReviewCoins, 3);
     expect(unlocked.collarUnlocked, isTrue);
     await tester.scrollUntilVisible(find.byKey(collarKey), -180);
-    expect(find.text('เหรียญคงเหลือ 103 เหรียญ'), findsOneWidget);
+    final balance = find.text('เหรียญคงเหลือ 103 เหรียญ');
+    await tester.scrollUntilVisible(balance, -180);
+    expect(balance.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -332,7 +334,7 @@ void main() {
     await tester.tap(sanctuary);
     await _waitFor(tester, find.text('เหรียญคงเหลือ 200 เหรียญ'));
     await tester.pumpAndSettle();
-    final feed = find.widgetWithText(OutlinedButton, 'ให้อาหาร');
+    final feed = find.widgetWithText(ListTile, 'ให้อาหาร');
     await _bringIntoView(tester, feed);
     await tester.tap(feed);
     await _waitFor(tester, find.text('ให้อาหารแล้ว'));

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../config/m3_theme.dart';
 import '../features/account/application/account_use_cases.dart';
 import '../features/account/domain/account_contracts.dart';
 import '../features/consent/application/research_consent_use_cases.dart';
 import '../navigation/app_routes.dart';
 import '../runtime/app_dependencies.dart';
 import '../services/guest_session_service.dart';
+import '../widgets/adaptive_content_pane.dart';
 import '../widgets/research_consent_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -232,195 +234,238 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = ((width - 560) / 2)
-        .clamp(24.0, double.infinity)
-        .toDouble();
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
+    final type = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('เข้าสู่ระบบ LexiQuest')),
       body: SafeArea(
         child: Stack(
           children: [
-            AutofillGroup(
-              child: ListView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: 24,
-                ),
-                children: [
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Container(
-                      width: 80,
-                      height: 80,
+            AdaptiveContentPane(
+              maxWidth: AdaptiveContentPane.formMaxWidth,
+              child: AutofillGroup(
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withValues(alpha: 0.15),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.auto_stories_rounded,
-                        size: 42,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'LexiQuest',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'คลังคำศัพท์และผู้ช่วยอัจฉริยะ',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  if (_researchConsent != null) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.verified_user_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 18,
+                        color: const Color(0xFFE8F8F1),
+                        border: Border.all(
+                          color: M3Theme.mastery.withValues(alpha: .35),
                         ),
-                        const SizedBox(width: 8),
-                        const Flexible(
-                          child: Text('เลือกเรียนได้โดยไม่เข้าร่วมงานวิจัย'),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Text(
+                        '✓ เป็นส่วนตัว · เลือกเรียนได้โดยไม่เข้าร่วมงานวิจัย',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF075B4F),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    const Center(
+                      child: CircleAvatar(
+                        radius: 42,
+                        backgroundColor: Color(0xFFE8EBFA),
+                        child: CircleAvatar(
+                          radius: 32,
+                          backgroundColor: M3Theme.primary,
+                          child: Text(
+                            'LQ',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'LexiQuest',
+                      textAlign: TextAlign.center,
+                      style: type.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      'เก่งคำศัพท์ภาษาอังกฤษอย่างเป็นธรรมชาติ',
+                      textAlign: TextAlign.center,
+                      style: type.bodyMedium,
+                    ),
+                    const SizedBox(height: 18),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          children: [
+                            Text(
+                              'ยินดีต้อนรับสู่การเรียนรู้',
+                              textAlign: TextAlign.center,
+                              style: type.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'ฝึกคำศัพท์ตามจังหวะของคุณด้วยระบบทบทวน FSRS',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (_account?.googleSignInAvailable == true) ...[
+                      OutlinedButton.icon(
+                        key: const ValueKey<String>('google-sign-in-button'),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: M3Theme.surface,
+                          foregroundColor: M3Theme.ink,
+                          minimumSize: const Size(0, 52),
+                        ),
+                        onPressed: _busy ? null : _signInWithGoogle,
+                        icon: const Text(
+                          'G',
+                          style: TextStyle(
+                            color: M3Theme.primary,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 20,
+                          ),
+                        ),
+                        label: const Text(
+                          'ใช้บัญชี Google',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    FilledButton.icon(
+                      key: const ValueKey<String>('guest-mode-button'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 52),
+                      ),
+                      onPressed: _busy ? null : _startGuest,
+                      icon: const Icon(Icons.bolt_rounded, size: 20),
+                      label: const Text(
+                        'เรียนต่อโดยไม่ใช้บัญชี',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ExpansionTile(
+                      key: const ValueKey('email-sign-in-section'),
+                      title: const Text('เข้าสู่ระบบด้วยอีเมล'),
+                      tilePadding: EdgeInsets.zero,
+                      children: [
+                        TextField(
+                          controller: _email,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [
+                            AutofillHints.username,
+                            AutofillHints.email,
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'อีเมล',
+                            prefixIcon: Icon(Icons.email_outlined),
+                          ).copyWith(errorText: _emailError),
+                          onChanged: (_) {
+                            if (_emailError != null) {
+                              setState(() => _emailError = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _password,
+                          enabled: !_busy,
+                          obscureText: _obscure,
+                          autofillHints: const [AutofillHints.password],
+                          onSubmitted: (_) => _signIn(),
+                          decoration: InputDecoration(
+                            labelText: 'รหัสผ่าน',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            errorText: _passwordError,
+                            suffixIcon: IconButton(
+                              tooltip: _obscure
+                                  ? 'แสดงรหัสผ่าน'
+                                  : 'ซ่อนรหัสผ่าน',
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility
+                                    : Icons.visibility_off,
+                              ),
+                            ),
+                          ),
+                          onChanged: (_) {
+                            if (_passwordError != null) {
+                              setState(() => _passwordError = null);
+                            }
+                          },
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _busy ? null : _forgotPassword,
+                            child: const Text('ลืมรหัสผ่าน'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: _busy ? null : _signIn,
+                            child: const Text('เข้าสู่ระบบ'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => AppNavigator.push<void>(
+                                  context,
+                                  AppRoute.register,
+                                ),
+                          child: const Text('สร้างบัญชีใหม่'),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
+                    Card(
+                      color: const Color(0xFFF4F6FA),
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'จรรยาบรรณวิจัยและความเป็นส่วนตัว',
+                              style: type.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Local-First · คลังคำและประวัติการฝึกเก็บในเครื่อง คุณจัดการการส่งออกและลบข้อมูลได้จากหน้าตั้งค่า',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
-                  if (_account?.googleSignInAvailable == true) ...[
-                    SizedBox(
-                      height: 52,
-                      child: FilledButton.icon(
-                        key: const ValueKey<String>('google-sign-in-button'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF0F172A),
-                          elevation: 1,
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: _busy ? null : _signInWithGoogle,
-                        icon: const Icon(
-                          Icons.account_circle_outlined,
-                          color: Color(0xFF4285F4),
-                        ),
-                        label: const Text(
-                          'ใช้บัญชี Google',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton.icon(
-                      key: const ValueKey<String>('guest-mode-button'),
-                      style: FilledButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: _busy ? null : _startGuest,
-                      icon: const Icon(Icons.bolt_rounded, size: 20),
-                      label: const Text('เรียนต่อโดยไม่ใช้บัญชี'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _email,
-                    enabled: !_busy,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [
-                      AutofillHints.username,
-                      AutofillHints.email,
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'อีเมล',
-                      prefixIcon: Icon(Icons.email_outlined),
-                    ).copyWith(errorText: _emailError),
-                    onChanged: (_) {
-                      if (_emailError != null) {
-                        setState(() => _emailError = null);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _password,
-                    enabled: !_busy,
-                    obscureText: _obscure,
-                    autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _signIn(),
-                    decoration: InputDecoration(
-                      labelText: 'รหัสผ่าน',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      errorText: _passwordError,
-                      suffixIcon: IconButton(
-                        tooltip: _obscure ? 'แสดงรหัสผ่าน' : 'ซ่อนรหัสผ่าน',
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                        icon: Icon(
-                          _obscure ? Icons.visibility : Icons.visibility_off,
-                        ),
-                      ),
-                    ),
-                    onChanged: (_) {
-                      if (_passwordError != null) {
-                        setState(() => _passwordError = null);
-                      }
-                    },
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _busy ? null : _forgotPassword,
-                      child: const Text('ลืมรหัสผ่าน'),
-                    ),
-                  ),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _signIn,
-                      child: const Text('เข้าสู่ระบบ'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => AppNavigator.push<void>(
-                            context,
-                            AppRoute.register,
-                          ),
-                    child: const Text('สร้างบัญชีใหม่'),
-                  ),
-                ],
+                ),
               ),
             ),
             if (_busy)

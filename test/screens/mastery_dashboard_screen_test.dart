@@ -17,6 +17,9 @@ import 'package:vocab_learning_app/features/learning/domain/learning_models.dart
 import 'package:vocab_learning_app/features/progress/application/progress_use_cases.dart';
 import 'package:vocab_learning_app/features/progress/data/drift_progress_queries.dart';
 import 'package:vocab_learning_app/features/progress/domain/progress_models.dart';
+import 'package:vocab_learning_app/features/sync/application/sync_engine.dart';
+import 'package:vocab_learning_app/features/sync/application/sync_status.dart';
+import 'package:vocab_learning_app/features/sync/application/sync_trigger.dart';
 import 'package:vocab_learning_app/runtime/app_dependencies.dart';
 import 'package:vocab_learning_app/runtime/app_build_info.dart';
 import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
@@ -47,6 +50,11 @@ void main() {
       queries: DriftProgressQueries(db),
       nowUtc: () => DateTime.utc(2026, 11, 25),
     );
+    var syncRuns = 0;
+    final syncTrigger = SyncTrigger(() async {
+      syncRuns++;
+      return const SyncRunResult(status: SyncRunStatus.completed, pushed: 2);
+    });
     await tester.pumpWidget(
       AppDependenciesScope(
         dependencies: AppDependencies(
@@ -59,10 +67,10 @@ void main() {
           config: null,
           guestSessionService: _NoGuest(),
           progress: source,
+          syncTrigger: syncTrigger,
+          syncStatus: _HealthSyncStatus(),
         ),
-        child: MaterialApp(
-          home: MasteryDashboardScreen(loader: () async => _emptySnapshot),
-        ),
+        child: MaterialApp(home: const MasteryDashboardScreen()),
       ),
     );
     await _waitFor(
@@ -70,12 +78,17 @@ void main() {
       () => find.text('SQLite v27 · 39 ตาราง').evaluate().isNotEmpty,
     );
     expect(find.text('Integrity Check ผ่าน 100%'), findsOneWidget);
+    expect(
+      find.textContaining('Cloud Sync · รอส่ง 2 · รอลองใหม่ 1'),
+      findsOneWidget,
+    );
     await tester.runAsync(
       () => db.customStatement(
         'CREATE TABLE synthetic_health_probe (id INTEGER)',
       ),
     );
-    final refresh = find.byTooltip('ตรวจสอบฐานข้อมูลอีกครั้ง');
+    expect(find.textContaining('ขนาดฐานข้อมูล'), findsOneWidget);
+    final refresh = find.byKey(const ValueKey('mastery-refresh-health'));
     await tester.ensureVisible(refresh);
     await tester.tap(refresh);
     await _waitFor(
@@ -83,6 +96,8 @@ void main() {
       () => find.text('SQLite v27 · 40 ตาราง').evaluate().isNotEmpty,
     );
     expect(find.text('Integrity Check ผ่าน 100%'), findsOneWidget);
+    expect(syncRuns, 1);
+    expect(find.text('ซิงก์แล้ว · ส่ง 2 รับ 0 รายการ'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -746,6 +761,10 @@ void main() {
   testWidgets(
     'dependency replacement uses current progress and reads without writes',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await _seedProgress(db);
@@ -1132,3 +1151,14 @@ Future<Map<String, List<String>>> _databaseSnapshot(AppDatabase db) async => {
             .toList()
           ..sort(),
 };
+
+final class _HealthSyncStatus implements SyncStatusSource {
+  @override
+  Stream<SyncStatusSnapshot?> watchCurrentOwnerSyncStatus() => Stream.value(
+    const SyncStatusSnapshot(
+      ownerId: 'synthetic-health',
+      pending: 2,
+      retryWaiting: 1,
+    ),
+  );
+}

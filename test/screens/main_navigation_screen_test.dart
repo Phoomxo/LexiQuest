@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/runtime/field_feature.dart';
 import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
 import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
+import 'package:vocab_learning_app/screens/categories_page.dart';
+import 'package:vocab_learning_app/screens/learning_world_map_screen.dart';
+import 'package:vocab_learning_app/screens/mastery_dashboard_screen.dart';
+import 'package:vocab_learning_app/screens/word_games_screen.dart';
 import 'package:vocab_learning_app/screens/main_navigation_screen.dart';
 import 'package:vocab_learning_app/screens/profile_settings_screen.dart';
 import 'package:vocab_learning_app/widgets/ios_translucent_tab_bar.dart';
@@ -39,43 +43,43 @@ void main() {
       tester
           .widgetList<NavigationDestination>(find.byType(NavigationDestination))
           .map((destination) => destination.label),
-      <String>['ฝึกภาษา', 'คลังคำศัพท์', 'ความก้าวหน้า', 'บัญชี'],
+      <String>['เรียน', 'ผจญภัย', 'คลังคำ', 'อาร์เคด', 'แมวขาว'],
     );
 
     await tester.tap(find.byType(NavigationDestination).at(2));
     await tester.pumpAndSettle();
-    expect(find.text('ภาพรวมการเรียน'), findsOneWidget);
+    expect(find.byType(CategoriesPage), findsOneWidget);
 
     await tester.tap(find.byType(NavigationDestination).at(3));
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileSettingsScreen), findsOneWidget);
+    expect(find.byType(WordGamesScreen), findsOneWidget);
   });
 
-  testWidgets('iOS translucent tab bar renders with หน้าหลัก label and switches tabs', (
-    WidgetTester tester,
-  ) async {
-    useCompactViewport(tester);
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: MainNavigationScreen(useIosTabBar: true),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Porcelain pill bar defaults to five tabs and switches workspaces',
+    (WidgetTester tester) async {
+      useCompactViewport(tester);
+      await tester.pumpWidget(const MaterialApp(home: MainNavigationScreen()));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(IosTranslucentTabBar), findsOneWidget);
-    expect(find.text('หน้าหลัก'), findsOneWidget);
-    expect(find.text('คลังคำศัพท์'), findsOneWidget);
-    expect(find.text('ความก้าวหน้า'), findsOneWidget);
-    expect(find.text('บัญชี'), findsOneWidget);
+      expect(find.byType(IosTranslucentTabBar), findsOneWidget);
+      for (final label in ['เรียน', 'ผจญภัย', 'คลังคำ', 'อาร์เคด', 'แมวขาว']) {
+        expect(
+          find.widgetWithText(NavigationDestination, label),
+          findsOneWidget,
+        );
+      }
 
-    await tester.tap(find.text('ความก้าวหน้า'));
-    await tester.pumpAndSettle();
-    expect(find.text('ภาพรวมการเรียน'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'ผจญภัย'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LearningWorldMapScreen), findsOneWidget);
 
-    await tester.tap(find.text('บัญชี'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProfileSettingsScreen), findsOneWidget);
-  });
+      await tester.tap(find.widgetWithText(NavigationDestination, 'แมวขาว'));
+      await tester.pumpAndSettle();
+      expect(find.text('สวนแมวมงคล'), findsOneWidget);
+      expect(find.text('สวนแมวยังไม่พร้อมใช้งาน'), findsOneWidget);
+    },
+  );
 
   testWidgets('shell switches from bottom navigation to rail at 600dp', (
     WidgetTester tester,
@@ -100,7 +104,7 @@ void main() {
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(
       rail.destinations.map((destination) => (destination.label as Text).data),
-      <String>['ฝึกภาษา', 'คลังคำศัพท์', 'ความก้าวหน้า', 'บัญชี'],
+      <String>['เรียน', 'ผจญภัย', 'คลังคำ', 'อาร์เคด', 'แมวขาว'],
     );
     expect(
       tester.state<State>(find.byType(ChooseModeScreen)),
@@ -196,7 +200,7 @@ void main() {
     final menu = find.byKey(const ValueKey<String>('shell-drawer-button'));
     final firstLabel = find.descendant(
       of: find.byType(NavigationRail),
-      matching: find.text('ฝึกภาษา'),
+      matching: find.text('เรียน'),
     );
     expect(tester.getRect(menu).overlaps(tester.getRect(firstLabel)), isFalse);
 
@@ -219,7 +223,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final size in const [Size(360, 800), Size(800, 360)]) {
+    for (final size in const [Size(320, 640), Size(360, 800), Size(800, 360)]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       final menu = find.byKey(const ValueKey<String>('shell-drawer-button'));
@@ -279,8 +283,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ฝึกจุดอ่อน'), findsNothing);
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.tap(find.byTooltip('ภาพรวมการเรียน'));
     await tester.pumpAndSettle();
+    expect(find.byType(MasteryDashboardScreen), findsOneWidget);
     expect(find.text('คำที่ควรฝึกเพิ่ม'), findsNothing);
     expect(find.text('ความสำเร็จ'), findsNothing);
     expect(find.text('ร้านธีม'), findsNothing);
@@ -303,7 +308,7 @@ void main() {
       tester
           .widgetList<NavigationDestination>(find.byType(NavigationDestination))
           .map((destination) => destination.label),
-      <String>['ฝึกภาษา', 'คลังคำศัพท์', 'ความก้าวหน้า', 'บัญชี'],
+      <String>['เรียน', 'ผจญภัย', 'คลังคำ', 'อาร์เคด', 'แมวขาว'],
     );
     await tester.tap(find.byKey(const ValueKey<String>('shell-drawer-button')));
     await tester.pumpAndSettle();

@@ -18,6 +18,7 @@ import '../widgets/khao_manee_portrait.dart';
 import 'srs_flashcards_screen.dart';
 import 'avatar_equipment_screen.dart';
 import 'cefr_reading_menu_screen.dart';
+import 'shop_page.dart';
 
 class FelineSanctuaryScreen extends StatefulWidget {
   const FelineSanctuaryScreen({
@@ -25,11 +26,13 @@ class FelineSanctuaryScreen extends StatefulWidget {
     required this.rewards,
     required this.expectedOwnerId,
     this.felineCare,
+    this.onOpenMenu,
   });
 
   final RewardShopOperations rewards;
   final String expectedOwnerId;
   final FelineCareUseCases? felineCare;
+  final VoidCallback? onOpenMenu;
 
   @override
   State<FelineSanctuaryScreen> createState() => _FelineSanctuaryScreenState();
@@ -250,6 +253,9 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
         title: M3Theme.appBarTitle(context, 'สวนแมวมงคล'),
+        actions: [
+          if (widget.onOpenMenu case final open?) M3Theme.shellMenuButton(open),
+        ],
       ),
       body: AdaptiveContentPane(
         maxWidth: AdaptiveContentPane.formMaxWidth,
@@ -300,10 +306,22 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
               account.ownedItemIds.contains(item.id),
         )
         .length;
+    final bonding = progress?.collarBondProgress;
 
     return [
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Chip(
+          backgroundColor: const Color(0xFFFFF3CA),
+          avatar: const Icon(
+            Icons.monetization_on_outlined,
+            color: M3Theme.momentumInk,
+          ),
+          label: Text('เหรียญคงเหลือ ${account.balance} เหรียญ'),
+        ),
+      ),
       Card(
-        color: colors.surface,
+        color: M3Theme.surface,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -311,7 +329,7 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
               ExcludeSemantics(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: colors.primary,
+                    color: const Color(0xFFE8EBFA),
                     shape: BoxShape.circle,
                   ),
                   child: CustomPaint(
@@ -337,11 +355,7 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
                   ),
                 ),
               ),
-              Text(
-                'เหรียญคงเหลือ ${account.balance} เหรียญ',
-                style: TextStyle(color: colors.onPrimaryContainer),
-              ),
-              if (progress != null) ...[
+              if (progress != null && bonding != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   'ความผูกพันระดับ ${progress.bondLevel} · ดูแล ${progress.careActions} ครั้ง',
@@ -349,6 +363,17 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
                     color: M3Theme.mastery,
                   ),
                 ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: bonding,
+                  color: M3Theme.mastery,
+                  backgroundColor: M3Theme.border,
+                  borderRadius: BorderRadius.circular(8),
+                  minHeight: 8,
+                  semanticsLabel: 'ความผูกพันสำหรับปลอกคอไหมไทย',
+                ),
+                const SizedBox(height: 4),
+                Text('ความผูกพันสำหรับปลอกคอ ${(bonding * 100).round()}%'),
               ],
             ],
           ),
@@ -374,18 +399,34 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
       else ...[
         const Text('บันทึกการดูแลได้อย่างละหนึ่งครั้งในทุก 24 ชั่วโมง'),
         const SizedBox(height: 8),
-        for (final activity in _CareActivity.values)
-          OutlinedButton.icon(
-            onPressed: _pendingCare == null && progress.canCare(activity.kind)
-                ? () => _completeCare(activity)
-                : null,
-            icon: Icon(
-              progress.canCare(activity.kind) ? activity.icon : Icons.check,
+        for (final activity in [_CareActivity.brush, _CareActivity.feed])
+          Card(
+            color: progress.canCare(activity.kind)
+                ? const Color(0xFFFFF7DF)
+                : const Color(0xFFE9F8F0),
+            child: ListTile(
+              leading: Icon(
+                progress.canCare(activity.kind)
+                    ? activity.icon
+                    : Icons.check_circle_outline,
+                color: progress.canCare(activity.kind)
+                    ? M3Theme.momentumInk
+                    : M3Theme.mastery,
+              ),
+              title: Text(
+                progress.canCare(activity.kind)
+                    ? activity.label
+                    : activity.done,
+              ),
+              subtitle: Text(
+                progress.canCare(activity.kind)
+                    ? 'แตะเพื่อดูแลขาวมณี'
+                    : 'ดูแลเรียบร้อยแล้ว',
+              ),
+              onTap: _pendingCare == null && progress.canCare(activity.kind)
+                  ? () => _completeCare(activity)
+                  : null,
             ),
-            label: Text(
-              progress.canCare(activity.kind) ? activity.label : activity.done,
-            ),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
           ),
         if (_careFeedback case final feedback?)
           Semantics(liveRegion: true, child: Text(feedback)),
@@ -395,35 +436,32 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
             child: const Text('ลองบันทึกอีกครั้ง'),
           ),
         const SizedBox(height: 12),
-        ListTile(
-          leading: const Icon(Icons.style_outlined),
-          title: const Text('ทบทวนคำศัพท์สะสมเหรียญ'),
-          subtitle: Text(
-            'เหรียญจากการทบทวนหลังอัปเดต ${progress.qualifyingReviewCoins} เหรียญ',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          enabled:
-              _scope?.learning != null &&
-              fieldFeatures.isVisible(FieldFeature.srs) &&
-              (_scope?.features.isVisible(Feature.srs) ?? false),
-          onTap: () async {
-            await AppNavigator.pushPage<void>(
-              context,
-              AppPage<void>(
-                name: 'rewards/feline/review',
-                builder: (_) => SrsFlashcardsScreen(
-                  expectedOwnerId: widget.expectedOwnerId,
-                  learning: _scope?.learning,
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.style_outlined),
+            title: const Text('ทบทวนคำศัพท์สะสมเหรียญ'),
+            subtitle: Text(
+              'เหรียญจากการทบทวนหลังอัปเดต ${progress.qualifyingReviewCoins} เหรียญ',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            enabled:
+                _scope?.learning != null &&
+                fieldFeatures.isVisible(FieldFeature.srs) &&
+                (_scope?.features.isVisible(Feature.srs) ?? false),
+            onTap: () async {
+              await AppNavigator.pushPage<void>(
+                context,
+                AppPage<void>(
+                  name: 'rewards/feline/review',
+                  builder: (_) => SrsFlashcardsScreen(
+                    expectedOwnerId: widget.expectedOwnerId,
+                    learning: _scope?.learning,
+                  ),
                 ),
-              ),
-            );
-            if (mounted && !_invalidated) await _loadAccount();
-          },
-        ),
-        Text(
-          progress.collarUnlocked
-              ? 'ขาวมณีสวมปลอกคอไหมไทยแล้ว'
-              : 'ปลดล็อกปลอกคอไหมไทยเมื่อความผูกพันถึงระดับ ${FelineCareProgress.collarBondLevel} และสะสมเหรียญทบทวนครบ ${FelineCareProgress.collarReviewCoins} เหรียญ',
+              );
+              if (mounted && !_invalidated) await _loadAccount();
+            },
+          ),
         ),
       ],
       if (canRead) ...[
@@ -436,14 +474,53 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
         ),
       ],
       const SizedBox(height: 16),
-      Text('ของตกแต่งโปรไฟล์ที่สะสม $ownedCosmetics ชิ้น'),
-      if (rewards is RewardUseCases)
-        TextButton.icon(
-          onPressed: () => _openWardrobe(rewards),
-          icon: const Icon(Icons.checkroom_outlined),
-          label: const Text('แต่งโปรไฟล์'),
-          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('ปลอกคอไหมไทย', style: theme.textTheme.titleMedium),
+              if (progress != null)
+                Text(
+                  progress.collarUnlocked
+                      ? 'ขาวมณีสวมปลอกคอไหมไทยแล้ว'
+                      : 'ปลดล็อกเมื่อความผูกพันถึงระดับ ${FelineCareProgress.collarBondLevel} และสะสมเหรียญทบทวนครบ ${FelineCareProgress.collarReviewCoins} เหรียญ',
+                ),
+              Text('ของตกแต่งโปรไฟล์ที่สะสม $ownedCosmetics ชิ้น'),
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (rewards is RewardUseCases)
+                    FilledButton(
+                      onPressed: () => _openWardrobe(rewards),
+                      child: const Text('แต่งโปรไฟล์'),
+                    ),
+                  if (widget.onOpenMenu != null &&
+                      fieldFeatures.isVisible(FieldFeature.shop))
+                    OutlinedButton(
+                      onPressed: () {
+                        if (_invalidated ||
+                            ModalRoute.isCurrentOf(context) != true) {
+                          return;
+                        }
+                        AppNavigator.pushPage<void>(
+                          context,
+                          AppPage<void>(
+                            name: 'rewards/shop',
+                            builder: (_) => const ShopPage(),
+                          ),
+                        );
+                      },
+                      child: const Text('ร้านค้า →'),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
+      ),
     ];
   }
 }

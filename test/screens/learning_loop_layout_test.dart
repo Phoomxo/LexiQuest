@@ -5,6 +5,7 @@ import 'package:vocab_learning_app/features/learning/domain/learning_models.dart
 import 'package:vocab_learning_app/features/progress/domain/progress_models.dart';
 import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/score_screen.dart';
+import 'package:vocab_learning_app/screens/srs_flashcards_screen.dart';
 import 'package:vocab_learning_app/screens/weakness_clinic_screen.dart';
 
 import 'screen_golden.dart';
@@ -23,8 +24,9 @@ void main() {
     WidgetTester tester,
     Widget screen, {
     double scale = 1.8,
+    Size size = const Size(360, 800),
   }) async {
-    tester.view.physicalSize = const Size(360, 800);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -61,11 +63,34 @@ void main() {
     tester,
   ) async {
     await render(tester, WeaknessClinicScreen(loader: () async => _progress));
-    expect(find.text('ฝึกคำที่ผิด (1)').hitTestable(), findsOneWidget);
+    expect(
+      find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)').hitTestable(),
+      findsOneWidget,
+    );
     await expectLater(
       find.byType(Scaffold),
       matchesGoldenFile(screenGolden('weakness_large_text.png')),
     );
+  });
+
+  testWidgets('320dp home keeps the mileage and due action usable at 2x', (
+    tester,
+  ) async {
+    await render(
+      tester,
+      ChooseModeScreen(loader: () async => _progress),
+      scale: 2,
+      size: const Size(320, 640),
+    );
+    expect(find.byKey(const ValueKey('word-mileage')), findsOneWidget);
+    final next = find.byKey(const ValueKey('learning-next-action'));
+    await tester.scrollUntilVisible(next, 200);
+    await tester.pumpAndSettle();
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(SrsFlashcardsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('score can scroll to next action with large Thai text', (
@@ -119,7 +144,10 @@ void main() {
       scale: 2,
     );
     expect(find.textContaining('ตอบผิด 2/3'), findsOneWidget);
-    expect(find.text('ฝึกคำที่ผิด (1)').hitTestable(), findsOneWidget);
+    expect(
+      find.text('เริ่มคอร์สบำบัดจุดอ่อนรวม (1)').hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

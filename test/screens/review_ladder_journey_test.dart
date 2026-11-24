@@ -17,6 +17,7 @@ import 'package:vocab_learning_app/runtime/app_dependencies.dart';
 import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
 import 'package:vocab_learning_app/runtime/registries/feature_registry.dart';
 import 'package:vocab_learning_app/screens/categories_page.dart';
+import 'package:vocab_learning_app/screens/weakness_clinic_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 
 void main() {
@@ -253,9 +254,20 @@ void main() {
       await _tap(tester, 'คำที่ยังสับสน');
       await _waitFor(tester, find.text('ฝึกจุดอ่อน'));
       final privateWord = find.text('station');
-      final privateDetails = find.textContaining('สถานี\nตอบผิด');
-      await _waitFor(tester, privateWord);
-      expect(privateDetails, findsOneWidget);
+      final privateMeaning = find.text('สถานี');
+      final privateStats = find.textContaining('ตอบผิด 1/1 ครั้ง');
+      await tester.scrollUntilVisible(
+        privateWord,
+        100,
+        scrollable: find.descendant(
+          of: find.byType(WeaknessClinicScreen),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(privateWord.hitTestable(), findsOneWidget);
+      expect(privateMeaning, findsOneWidget);
+      expect(privateStats, findsOneWidget);
 
       await database.transaction(() async {
         await (database.update(database.localOwners)
@@ -271,7 +283,8 @@ void main() {
             );
       });
       await _waitFor(tester, privateWord, disappears: true);
-      expect(privateDetails, findsNothing);
+      expect(privateMeaning, findsNothing);
+      expect(privateStats, findsNothing);
     });
   });
 

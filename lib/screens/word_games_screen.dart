@@ -20,10 +20,12 @@ class WordGamesScreen extends StatefulWidget {
     super.key,
     this.featureRegistry,
     this.onReturnPractice,
+    this.onOpenMenu,
   });
 
   final FieldFeatureRegistry? featureRegistry;
   final VoidCallback? onReturnPractice;
+  final VoidCallback? onOpenMenu;
 
   @override
   State<WordGamesScreen> createState() => _WordGamesScreenState();
@@ -212,6 +214,9 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
         title: M3Theme.appBarTitle(context, 'เกมฝึกคำ'),
+        actions: [
+          if (widget.onOpenMenu case final open?) M3Theme.shellMenuButton(open),
+        ],
       ),
       body: AdaptiveContentPane(
         child: SafeArea(

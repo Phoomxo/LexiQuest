@@ -26,6 +26,13 @@ class M3Theme {
     );
   }
 
+  static Widget shellMenuButton(VoidCallback onPressed) => IconButton(
+    key: const ValueKey<String>('shell-drawer-button'),
+    tooltip: 'เปิดเมนูเพิ่มเติม',
+    onPressed: onPressed,
+    icon: const Icon(Icons.menu),
+  );
+
   static const Color primary = Color(0xFF3942AD);
   static const Color mastery = Color(0xFF0E8176);
   static const Color momentum = Color(0xFFD98213);

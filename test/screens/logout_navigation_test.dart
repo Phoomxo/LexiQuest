@@ -46,7 +46,7 @@ void main() {
           await tester.pumpWidget(MyApp(dependencies: fixture.dependencies));
           mark('select library');
           await tester.tap(
-            find.widgetWithText(NavigationDestination, 'คลังคำศัพท์'),
+            find.widgetWithText(NavigationDestination, 'คลังคำ'),
           );
           await _pumpUntil(
             tester,

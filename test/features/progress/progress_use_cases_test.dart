@@ -90,6 +90,7 @@ void main() {
       final before = await queries.readDatabaseHealth();
       expect(before.version, 27);
       expect(before.integrityOk, isTrue);
+      expect(before.sizeBytes, greaterThan(0));
       expect(before.tableCount, database.allTables.length);
       expect(before.tableCount, 39);
       await database.customStatement(

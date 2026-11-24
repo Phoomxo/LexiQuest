@@ -34,6 +34,7 @@ class LexiFeedbackSheet extends StatelessWidget {
     this.collocations = const [],
     this.actionLabel = 'ลุยข้อถัดไป',
   }) : _embedded = false,
+       onOpenClinic = null,
        showInlineExplanation = true;
 
   /// Inline after a committed miss so dismissing or reviewing the explanation
@@ -44,6 +45,7 @@ class LexiFeedbackSheet extends StatelessWidget {
     required this.explanation,
     required this.collocations,
     this.showInlineExplanation = true,
+    this.onOpenClinic,
   }) : headline = 'วิเคราะห์คำตอบ',
        bulletPoints = const [],
        isCorrect = false,
@@ -56,6 +58,7 @@ class LexiFeedbackSheet extends StatelessWidget {
   final String headline;
   final String explanation;
   final VoidCallback? onContinue;
+  final VoidCallback? onOpenClinic;
   final bool _embedded;
   final bool showInlineExplanation;
   final List<String> bulletPoints;
@@ -101,226 +104,67 @@ class LexiFeedbackSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_embedded) {
-      return _CommittedDiagnosis(sheet: this);
-    }
-    final bgColor = isCorrect ? LQColors.emeraldSurface : LQColors.roseSurface;
-    final borderColor = isCorrect ? LQColors.neonEmerald : LQColors.coralRose;
-    final btnGradient = isCorrect
-        ? LQColors.emeraldKeycap
-        : LQColors.roseKeycap;
-    final btnBaseColor = isCorrect ? LQColors.emeraldDark : LQColors.roseDark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: LQRounds.roundedSheet,
-        border: Border(top: BorderSide(color: borderColor, width: 2.0)),
-        boxShadow: [
-          BoxShadow(
-            color: borderColor.withValues(alpha: 0.25),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 14,
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Grabber Handle
-          Center(
-            child: Container(
-              width: 56,
-              height: 4,
-              decoration: BoxDecoration(
-                color: borderColor.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 2. Status Row with Badge Icon
-          Row(
+  Widget build(BuildContext context) => M3Theme.porcelainPage((context) {
+    if (_embedded) return _CommittedDiagnosis(sheet: this);
+    final statusColor = isCorrect ? M3Theme.mastery : M3Theme.error;
+    return Material(
+      color: M3Theme.surface,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isCorrect ? LQColors.neonEmerald : LQColors.coralRose,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Icon(
-                    isCorrect ? Icons.check : Icons.close,
-                    color: Colors.white,
-                    size: 22,
-                  ),
+              Center(
+                child: Icon(
+                  isCorrect ? Icons.check_circle_outline : Icons.error_outline,
+                  color: statusColor,
+                  size: 32,
                 ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 8),
+              Text(headline, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                targetWord,
+                style: TextStyle(
+                  color: statusColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(explanation),
+              for (final point in bulletPoints)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('• $point'),
+                ),
+              if (collocations.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Text(
-                      headline,
-                      style: LQTypography.title.copyWith(
-                        color: isCorrect
-                            ? const Color(0xFF34D399)
-                            : const Color(0xFFFDA4AF),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                    for (final item in collocations)
+                      Chip(
+                        backgroundColor:
+                            (item.isCorrect ? M3Theme.mastery : M3Theme.error)
+                                .withValues(alpha: .08),
+                        label: Text('${item.phrase} · ${item.note}'),
                       ),
-                    ),
-                    Text(
-                      'LexiCoach · บทวิเคราะห์ความเข้าใจ',
-                      style: LQTypography.caption.copyWith(
-                        color: isCorrect
-                            ? const Color(0xFFA7F3D0)
-                            : const Color(0xFFFECDD3),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
                   ],
                 ),
-              ),
+              ],
+              const SizedBox(height: 16),
+              Tactile3DButton(text: actionLabel, onPressed: onContinue),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // 3. AI Insight Card
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isCorrect ? LQColors.emeraldDark : LQColors.roseDark,
-              borderRadius: LQRounds.roundedMd,
-              border: Border.all(
-                color: isCorrect
-                    ? const Color(0xFF059669)
-                    : const Color(0xFF9F1239),
-                width: 1.0,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  explanation,
-                  style: LQTypography.bodyEmphasis.copyWith(
-                    color: Colors.white,
-                    fontSize: 14,
-                  ),
-                ),
-                if (bulletPoints.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  for (final point in bulletPoints)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6.0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '• ',
-                            style: TextStyle(
-                              color: isCorrect
-                                  ? const Color(0xFF34D399)
-                                  : const Color(0xFFFDA4AF),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              point,
-                              style: LQTypography.body.copyWith(
-                                color: const Color(0xFFE2E8F0),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-
-          // 4. Collocation Comparison Matrix (if provided)
-          if (collocations.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final pill in collocations)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: pill.isCorrect
-                          ? const Color(0xFF064E3B)
-                          : const Color(0xFF451A03),
-                      borderRadius: LQRounds.roundedSm,
-                      border: Border.all(
-                        color: pill.isCorrect
-                            ? LQColors.neonEmerald
-                            : LQColors.amberGold,
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          pill.phrase,
-                          style: LQTypography.label.copyWith(
-                            color: pill.isCorrect
-                                ? const Color(0xFFA7F3D0)
-                                : const Color(0xFFFDE68A),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '(${pill.note})',
-                          style: LQTypography.caption.copyWith(
-                            color: const Color(0xFF94A3B8),
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 20),
-
-          // 5. 3D Keycap Action Button
-          Tactile3DButton(
-            text: actionLabel,
-            onPressed: onContinue,
-            topGradient: btnGradient,
-            baseColor: btnBaseColor,
-            icon: const Icon(
-              Icons.arrow_forward_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-        ],
+        ),
       ),
     );
-  }
+  });
 }
 
 /// Backwards compatibility alias
@@ -335,7 +179,7 @@ class _CommittedDiagnosis extends StatefulWidget {
 }
 
 class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
-  ModalBottomSheetRoute<void>? _route;
+  ModalBottomSheetRoute<bool>? _route;
 
   @override
   void dispose() {
@@ -353,7 +197,7 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
     if (_route != null) return;
     final sheet = widget.sheet;
     final navigator = Navigator.of(context);
-    final route = ModalBottomSheetRoute<void>(
+    final route = ModalBottomSheetRoute<bool>(
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: navigator.context,
@@ -436,13 +280,24 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
                   );
                 },
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(sheet.explanation),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(sheetContext),
-                child: const Text('กลับไปฝึกต่อ'),
+              const SizedBox(height: 12),
+              _DiagnosisNotes(sheet: sheet),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (sheet.onOpenClinic != null)
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext, true),
+                      child: const Text('ส่งเข้าคลินิกซ่อม'),
+                    ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('กลับไปฝึกต่อ'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -451,7 +306,8 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
     );
     _route = route;
     try {
-      await navigator.push(route);
+      final openClinic = await navigator.push(route);
+      if (openClinic == true && mounted) sheet.onOpenClinic?.call();
     } finally {
       _route = null;
     }
@@ -470,4 +326,61 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
       onTap: _open,
     ),
   );
+}
+
+class _DiagnosisNotes extends StatelessWidget {
+  const _DiagnosisNotes({required this.sheet});
+  final LexiFeedbackSheet sheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final word = sheet.targetWord.toLowerCase();
+    final sensible = word == 'sensible';
+    final sensitive = word == 'sensitive';
+    final falseFriends =
+        (sensible || sensitive) &&
+        sheet.collocations
+            .where((item) => !item.isCorrect)
+            .any(
+              (item) => item.phrase.toLowerCase().startsWith(
+                sensible ? 'sensitive' : 'sensible',
+              ),
+            );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3CA),
+        border: Border.all(color: M3Theme.momentum.withValues(alpha: .6)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'วิเคราะห์จุดสับสน (L1 Trap)',
+            style: TextStyle(
+              color: M3Theme.momentumInk,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(sheet.explanation),
+          if (falseFriends)
+            const Text(
+              'sensible หมายถึงมีเหตุผล ส่วน sensitive หมายถึงอ่อนไหว',
+            ),
+          const SizedBox(height: 8),
+          Text(
+            falseFriends
+                ? 'วิธีจำ (Mnemonic) · sensible decision / sensitive skin'
+                : 'วิธีจำ (Mnemonic) · ลองเชื่อมคำ ${sheet.targetWord} กับประโยคที่คุณใช้จริง',
+          ),
+          if (sensible || sensitive)
+            Text('IPA · ${sensible ? '/ˈsen.sə.bəl/' : '/ˈsen.sə.tɪv/'}')
+          else
+            const Text('IPA · ยังไม่มีข้อมูลการออกเสียงสำหรับคำนี้'),
+        ],
+      ),
+    );
+  }
 }

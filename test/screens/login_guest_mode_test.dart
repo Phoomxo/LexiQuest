@@ -55,6 +55,14 @@ Widget _loginHarness({
   );
 }
 
+Future<void> _openEmailForm(WidgetTester tester) async {
+  final section = find.byKey(const ValueKey('email-sign-in-section'));
+  expect(find.byType(TextField), findsNothing);
+  await tester.scrollUntilVisible(section, 160);
+  await tester.tap(section);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('tablet keeps the login form centered within 560dp', (
     tester,
@@ -69,6 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openEmailForm(tester);
     final emailField = tester.getRect(find.byType(TextField).first);
     expect(emailField.width, lessThanOrEqualTo(560));
     expect(emailField.center.dx, closeTo(640, 1));
@@ -192,7 +201,17 @@ void main() {
       ),
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, 'เข้าสู่ระบบ'));
+    await _openEmailForm(tester);
+    final submit = find.widgetWithText(FilledButton, 'เข้าสู่ระบบ');
+    await tester.scrollUntilVisible(
+      submit,
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
     await tester.pump();
 
     expect(find.text('กรอกอีเมล'), findsOneWidget);
@@ -216,7 +235,14 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('ลืมรหัสผ่าน'));
+    await _openEmailForm(tester);
+    final reset = find.text('ลืมรหัสผ่าน');
+    await tester.scrollUntilVisible(
+      reset,
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(reset);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'ส่งลิงก์'));
     await tester.pump();
@@ -480,12 +506,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openEmailForm(tester);
     await tester.enterText(
       find.byType(TextField).first,
       'student@example.test',
     );
     await tester.enterText(find.byType(TextField).last, 'password123');
-    await tester.tap(find.text('เข้าสู่ระบบ'));
+    final submit = find.text('เข้าสู่ระบบ');
+    await tester.scrollUntilVisible(
+      submit,
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
     await tester.pumpAndSettle();
 
     expect(repository.decisions, isEmpty);

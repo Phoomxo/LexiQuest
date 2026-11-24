@@ -83,9 +83,15 @@ final class DriftProgressQueries {
         )
         .getSingle();
     final checks = await database.customSelect('PRAGMA integrity_check').get();
+    final pages = await database.customSelect('PRAGMA page_count').getSingle();
+    final pageSize = await database
+        .customSelect('PRAGMA page_size')
+        .getSingle();
     return (
       version: schema.read<int>('user_version'),
       tableCount: tables.read<int>('n'),
+      sizeBytes:
+          pages.read<int>('page_count') * pageSize.read<int>('page_size'),
       integrityOk:
           checks.length == 1 &&
           checks.single.read<String>('integrity_check') == 'ok',

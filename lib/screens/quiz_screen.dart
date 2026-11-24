@@ -24,6 +24,7 @@ import 'score_screen.dart';
 import 'scramble_tiles.dart';
 import 'add_vocab_screen.dart';
 import 'categories_page.dart';
+import 'weakness_clinic_screen.dart';
 import '../navigation/app_routes.dart';
 
 enum QuizWordSelectionMode { weakness, sourcePractice }
@@ -1105,6 +1106,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final isScramble = question.kind.isScramble;
     final isSentence = question.kind == QuizPromptKind.sentenceScramble;
     final settings = _round?.plan.settings;
+    final answerOwnerId = _ownerId;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -1402,6 +1404,28 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               AstraFeedbackSheet.diagnosis(
                 key: ValueKey(_attemptId),
                 targetWord: question.word.spelling,
+                onOpenClinic:
+                    _features.isVisible(FieldFeature.weakness) &&
+                        answerOwnerId != null
+                    ? () {
+                        if (!context.mounted ||
+                            _ownerId != answerOwnerId ||
+                            ModalRoute.isCurrentOf(context) != true) {
+                          return;
+                        }
+                        AppNavigator.pushPage<void>(
+                          context,
+                          AppPage<void>(
+                            name: 'learning/weakness',
+                            builder: (_) => WeaknessClinicScreen(
+                              expectedOwnerId: answerOwnerId,
+                              learning: _learning,
+                              featureRegistry: _features,
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
                 showInlineExplanation:
                     !isScramble &&
                     question.optionExplanations?[_selected] == null,

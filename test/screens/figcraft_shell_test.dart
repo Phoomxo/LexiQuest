@@ -103,6 +103,9 @@ void main() {
     });
     await pumpShell(tester);
     await _pumpUntil(tester, find.text('เพิ่มคำศัพท์เพื่อเริ่มฝึก'));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('learning-next-action')),
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'เลือกชุดคำศัพท์'));
     await _pumpUntil(tester, find.text('ชุดสังเคราะห์ 00'));
 
@@ -110,7 +113,7 @@ void main() {
     expect(find.byType(CategoriesPage), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      1,
+      2,
     );
     await tester.scrollUntilVisible(
       find.text('ชุดสังเคราะห์ 20'),

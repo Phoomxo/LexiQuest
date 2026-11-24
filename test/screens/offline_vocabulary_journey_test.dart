@@ -648,7 +648,9 @@ void main() {
         await tester.tap(find.text('ชุดคำ A'));
         await pumpUntilFound(tester, find.text(privateWord));
         await finishRouteTransition(tester);
-        await tester.tap(find.byTooltip('จัดการคำนี้ $privateWord'));
+        final manage = find.byTooltip('จัดการคำนี้ $privateWord').hitTestable();
+        await pumpUntilFound(tester, manage);
+        await tester.tap(manage);
         final save = find.widgetWithText(FilledButton, saveLabel);
         await pumpUntilFound(tester, save.hitTestable());
         final sheetText = find.descendant(

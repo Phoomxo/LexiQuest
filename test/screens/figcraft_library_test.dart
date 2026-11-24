@@ -209,7 +209,7 @@ void main() {
     );
     await _pumpUntil(
       tester,
-      find.text(startAtPractice ? 'ฝึกภาษา' : 'การเดินทาง'),
+      find.text(startAtPractice ? 'LEXIQUEST · DASHBOARD' : 'การเดินทาง'),
     );
   }
 
@@ -264,7 +264,7 @@ void main() {
     (tester) async {
       try {
         await pumpLibrary(tester, startAtPractice: true);
-        final ownerACount = find.text('คลังคำศัพท์ 2 คำ · จำได้แล้ว 0 คำ');
+        final ownerACount = find.text('• คำในคลัง 2 คำ');
         await _pumpUntil(tester, ownerACount);
         await _withFrames(
           tester,
@@ -305,6 +305,29 @@ void main() {
       await tester.tap(chip);
       await _pumpUntil(tester, find.text('อาหาร'));
       expect(tester.widget<FilterChip>(chip).selected, isFalse);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await disposeLibrary(tester);
+    }
+  });
+
+  testWidgets('first deck starts practice at 320dp', (tester) async {
+    try {
+      await pumpLibrary(tester, withLevels: true);
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      final strip = tester.widget<SingleChildScrollView>(
+        find.byKey(const ValueKey('library-cefr-strip')),
+      );
+      expect(strip.scrollDirection, Axis.horizontal);
+      expect(find.text('CEFR A2'), findsWidgets);
+      final practice = find.text('เริ่มฝึกฝน →').hitTestable();
+      expect(practice, findsWidgets);
+      await tester.tap(practice.first);
+      await _pumpUntil(tester, find.byType(QuizScreen));
+      final quiz = tester.widget<QuizScreen>(find.byType(QuizScreen));
+      expect(quiz.expectedOwnerId, 'local:synthetic-library-owner');
+      expect(quiz.configureRound, isTrue);
       expect(tester.takeException(), isNull);
     } finally {
       await disposeLibrary(tester);

@@ -76,10 +76,11 @@ void main() {
         .toList();
 
     expect(destinations.map((destination) => destination.label), <String>[
-      'ฝึกภาษา',
-      'คลังคำศัพท์',
-      'ความก้าวหน้า',
-      'บัญชี',
+      'เรียน',
+      'ผจญภัย',
+      'คลังคำ',
+      'อาร์เคด',
+      'แมวขาว',
     ]);
   });
 
@@ -97,7 +98,7 @@ void main() {
       matching: find.byType(NavigationDestination),
     );
 
-    for (var index = 0; index < 4; index++) {
+    for (var index = 0; index < 5; index++) {
       await tester.tap(destinations.at(index));
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.widget<IndexedStack>(stackFinder).index, index);

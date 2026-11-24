@@ -126,7 +126,9 @@ class _WeaknessClinicScreenState extends State<WeaknessClinicScreen> {
       identical(_currentLearning, _learning);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final generation = _generation;
     final features =
         widget.featureRegistry ??
@@ -249,131 +251,181 @@ class _WeaknessBody extends StatelessWidget {
         capabilities.isVisible(Feature.reading);
     final story = canRead ? WeaknessStory.fromEvidence(practiceWords) : null;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            'จัดอันดับจากสัดส่วนคำตอบผิด จาก '
-            '${progress.sampleSize} คำตอบที่บันทึกไว้',
-          ),
-        ),
-        if (progress.sharedMistake case final pair?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              'เคยตอบ ${pair.firstSpelling} และ ${pair.secondSpelling} ผิดในรอบเดียวกัน '
-              '${pair.sharedSessions} จาก ${pair.examinedSessions} รอบล่าสุด',
-            ),
-          ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: progress.weaknesses.length,
-            itemBuilder: (context, index) {
-              final item = progress.weaknesses[index];
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: M3Theme.error.withValues(alpha: .09),
-                    foregroundColor: M3Theme.error,
-                    child: Text('${index + 1}'),
-                  ),
-                  title: Text(item.spelling),
-                  trailing: canQuiz
-                      ? IconButton(
-                          tooltip: 'ฝึกคำว่า ${item.spelling}',
-                          onPressed: () => _practice(context, [item]),
-                          icon: const Icon(Icons.healing_outlined),
-                        )
-                      : null,
-                  subtitle: Text(
-                    '${item.meaning}\nตอบผิด ${item.incorrectCount}/${item.sampleSize} ครั้ง '
-                    '(${(item.errorRate * 100).toStringAsFixed(0)}%)',
-                  ),
-                  isThreeLine: true,
-                ),
-              );
-            },
-          ),
-        ),
-        if (story != null)
-          TextButton.icon(
-            onPressed: () {
-              if (!isCurrent()) return;
-              AppNavigator.pushPage<void>(
-                context,
-                AppPage<void>(
-                  name: 'learning/weakness/reading',
-                  builder: (_) => CefrArticleReaderScreen(
-                    title: 'เรื่องสั้นที่สถานี',
-                    content: story,
-                    cefrLevel: 'A2',
-                    returnLabel: 'กลับไปฝึกจุดอ่อน',
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.menu_book_outlined),
-            label: const Text('อ่านเรื่องสั้นจากคำที่ตอบผิด'),
-          ),
-        SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             children: [
-              if (canQuiz)
-                FilledButton.icon(
-                  onPressed: () => _practice(context, practiceWords.take(5)),
-                  icon: const Icon(Icons.healing_outlined),
-                  label: Text(
-                    canShorten
-                        ? 'ฝึกด่วน (5 ข้อ)'
-                        : 'ฝึกคำที่ผิด (${practiceWords.length})',
+              Card(
+                color: const Color(0xFFFFF7DF),
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'วิเคราะห์จากประวัติคำตอบผิด',
+                        style: TextStyle(
+                          color: M3Theme.momentumInk,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'จัดอันดับจากสัดส่วนคำตอบผิด จาก '
+                        '${progress.sampleSize} คำตอบที่บันทึกไว้ เมื่อสัดส่วนเท่ากันจะแสดงคำที่ตอบผิดซ้ำมากกว่าก่อน',
+                      ),
+                    ],
                   ),
                 ),
-              if (canQuiz && canShorten)
-                TextButton(
-                  onPressed: () => _practice(context, practiceWords),
-                  child: Text('ฝึกคำที่ผิด (${practiceWords.length})'),
+              ),
+              if (progress.sharedMistake case final pair?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(
+                    'เคยตอบ ${pair.firstSpelling} และ ${pair.secondSpelling} ผิดในรอบเดียวกัน '
+                    '${pair.sharedSessions} จาก ${pair.examinedSessions} รอบล่าสุด',
+                  ),
                 ),
-              if (canQuiz && canReview) const SizedBox(height: 8),
-              if (canReview)
-                OutlinedButton.icon(
-                  onPressed: progress.dueReviewCount == 0
-                      ? null
-                      : () async {
-                          if (!isCurrent()) return;
-                          await AppNavigator.pushPage<void>(
-                            context,
-                            AppPage<void>(
-                              name: 'learning/weakness-srs',
-                              builder: (_) => SrsFlashcardsScreen(
-                                learning: learning,
-                                expectedOwnerId: expectedOwnerId,
+              for (final item in progress.weaknesses)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: M3Theme.error.withValues(
+                              alpha: .09,
+                            ),
+                            foregroundColor: M3Theme.error,
+                            child: const Icon(Icons.priority_high),
+                          ),
+                          title: Text(
+                            item.spelling,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          subtitle: Text(item.meaning),
+                        ),
+                        Text(
+                          'ตอบผิด ${item.incorrectCount}/${item.sampleSize} ครั้ง '
+                          '(${(item.errorRate * 100).toStringAsFixed(0)}%)',
+                          style: const TextStyle(
+                            color: M3Theme.error,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (canQuiz)
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Tooltip(
+                              message: 'ฝึกคำว่า ${item.spelling}',
+                              child: FilledButton.icon(
+                                key: ValueKey(
+                                  'weakness-practice:${item.wordId}',
+                                ),
+                                onPressed: () => _practice(context, [item]),
+                                iconAlignment: IconAlignment.end,
+                                icon: const Icon(Icons.arrow_forward, size: 16),
+                                label: const Text('ซ่อมทันที'),
                               ),
                             ),
-                          );
-                          onReturn();
-                        },
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  icon: const Icon(Icons.event_repeat),
-                  label: Text(
-                    progress.dueReviewCount == 0
-                        ? 'ยังไม่มีคำที่ถึงกำหนดทบทวน'
-                        : 'ทบทวนคำที่ถึงกำหนด (${progress.dueReviewCount})',
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              if (!canQuiz && !canReview)
-                const Text(
-                  'เปิดแบบฝึกที่รองรับจากหน้าเรียน',
-                  textAlign: TextAlign.center,
+              if (story != null)
+                TextButton.icon(
+                  onPressed: () {
+                    if (!isCurrent()) return;
+                    AppNavigator.pushPage<void>(
+                      context,
+                      AppPage<void>(
+                        name: 'learning/weakness/reading',
+                        builder: (_) => CefrArticleReaderScreen(
+                          title: 'เรื่องสั้นที่สถานี',
+                          content: story,
+                          cefrLevel: 'A2',
+                          returnLabel: 'กลับไปฝึกจุดอ่อน',
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('อ่านเรื่องสั้นจากคำที่ตอบผิด'),
                 ),
+              SafeArea(
+                minimum: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (canQuiz && canShorten)
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _practice(context, practiceWords.take(5)),
+                        icon: const Icon(Icons.healing_outlined),
+                        label: const Text('ฝึกด่วน (5 ข้อ)'),
+                      ),
+                    if (canQuiz && canReview) const SizedBox(height: 8),
+                    if (canReview)
+                      OutlinedButton.icon(
+                        onPressed: progress.dueReviewCount == 0
+                            ? null
+                            : () async {
+                                if (!isCurrent()) return;
+                                await AppNavigator.pushPage<void>(
+                                  context,
+                                  AppPage<void>(
+                                    name: 'learning/weakness-srs',
+                                    builder: (_) => SrsFlashcardsScreen(
+                                      learning: learning,
+                                      expectedOwnerId: expectedOwnerId,
+                                    ),
+                                  ),
+                                );
+                                onReturn();
+                              },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: const Icon(Icons.event_repeat),
+                        label: Text(
+                          progress.dueReviewCount == 0
+                              ? 'ยังไม่มีคำที่ถึงกำหนดทบทวน'
+                              : 'ทบทวนคำที่ถึงกำหนด (${progress.dueReviewCount})',
+                        ),
+                      ),
+                    if (!canQuiz && !canReview)
+                      const Text(
+                        'เปิดแบบฝึกที่รองรับจากหน้าเรียน',
+                        textAlign: TextAlign.center,
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
+        if (canQuiz)
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: FilledButton(
+              key: const ValueKey('weakness-practice-all'),
+              style: FilledButton.styleFrom(backgroundColor: M3Theme.mastery),
+              onPressed: () => _practice(context, practiceWords),
+              child: Text(
+                'เริ่มคอร์สบำบัดจุดอ่อนรวม (${practiceWords.length})',
+              ),
+            ),
+          ),
       ],
     );
   }

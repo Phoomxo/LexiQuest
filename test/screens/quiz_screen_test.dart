@@ -214,6 +214,8 @@ void main() {
               ),
             ),
           );
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(find.text('ดูแบบฝึกทั้งหมด'), 180);
           await tapPrompt(tester, 'ดูแบบฝึกทั้งหมด');
           await tester.pumpAndSettle();
           await tester.scrollUntilVisible(
@@ -320,7 +322,7 @@ void main() {
                 ),
                 home: typed
                     ? const ChooseModeScreen()
-                    : const MainNavigationScreen(initialIndex: 1),
+                    : const MainNavigationScreen(initialIndex: 2),
               ),
             ),
           );
@@ -1062,7 +1064,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ฝึกคำที่ผิด (1)'));
+    await tester.tap(find.byKey(const ValueKey('weakness-practice-all')));
     await _pumpUntilFound(tester, find.text('คำถาม 1 จาก 1'));
     await tester.pumpAndSettle();
     expect(find.text('station'), findsOneWidget);
@@ -1512,10 +1514,10 @@ void main() {
         ),
       );
       await _pumpUntilFound(tester, find.text('ทบทวนครบแล้ว'));
-      await tester.ensureVisible(find.text('ดูแบบฝึกทั้งหมด'));
+      await tester.scrollUntilVisible(find.text('ดูแบบฝึกทั้งหมด'), 180);
       await tester.tap(find.text('ดูแบบฝึกทั้งหมด'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ฝึกคำศัพท์'));
+      await tapPrompt(tester, 'ฝึกคำศัพท์');
       await _pumpUntilFound(tester, find.text('station'));
       await tester.tap(find.text('ตั๋ว'));
       await _pumpUntilFound(tester, find.text('คำถามถัดไป'));
@@ -1557,8 +1559,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await _pumpUntilFound(tester, find.text('ทบทวนครบแล้ว'));
-      expect(find.text('ฝึกภาษา'), findsOneWidget);
-      expect(hubLoads, 3);
+      expect(find.text('LEXIQUEST · DASHBOARD'), findsOneWidget);
+      expect(hubLoads, 2, reason: 'reload once when the dashboard is current');
+      expect(find.text('ฝึกจบ 2 รอบ'), findsOneWidget);
       expect(
         await database.select(database.answerAttempts).get(),
         hasLength(3),

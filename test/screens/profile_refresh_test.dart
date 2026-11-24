@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,7 @@ import 'package:vocab_learning_app/runtime/app_dependencies.dart';
 import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
 import 'package:vocab_learning_app/runtime/field_feature.dart';
 import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
+import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/main_navigation_screen.dart';
 import 'package:vocab_learning_app/screens/mastery_dashboard_screen.dart';
 import 'package:vocab_learning_app/screens/profile_settings_screen.dart';
@@ -27,9 +29,14 @@ void main() {
     testWidgets(
       collapseTabs
           ? 'account rereads saved metrics when feature collapse activates it'
-          : 'account tab rereads saved practice metrics on every return',
+          : 'account in the drawer rereads saved practice metrics on every return',
       (tester) async {
-        final database = AppDatabase(NativeDatabase.memory());
+        final database = AppDatabase(
+          DatabaseConnection(
+            NativeDatabase.memory(),
+            closeStreamsSynchronously: true,
+          ),
+        );
         var now = DateTime.now().toUtc();
         var nextId = 0;
         final owners = DriftLocalOwnerRepository(
@@ -117,18 +124,18 @@ void main() {
               child: const MaterialApp(home: MainNavigationScreen()),
             ),
           );
+          final shellState = tester.state(find.byType(MainNavigationScreen));
+          await _openProfile(tester);
+          expect(_metric(tester, 'คะแนนประสบการณ์'), '0');
+          expect(_metric(tester, 'คำตอบที่ใช้คำนวณ'), '0');
+          await tester.pageBack();
           await _pumpUntil(
             tester,
-            () => _metricFinder(
-              'คะแนนประสบการณ์',
-              offstage: true,
-            ).evaluate().isNotEmpty,
+            () => find
+                .byKey(const ValueKey('word-mileage'))
+                .evaluate()
+                .isNotEmpty,
           );
-          final profileState = tester.state(
-            find.byType(ProfileSettingsScreen, skipOffstage: false),
-          );
-          expect(_metric(tester, 'คะแนนประสบการณ์', offstage: true), '0');
-          expect(_metric(tester, 'คำตอบที่ใช้คำนวณ', offstage: true), '0');
 
           for (
             var completed = 1;
@@ -162,16 +169,20 @@ void main() {
             expect(persisted.sampleSize, completed);
 
             if (collapseTabs) {
-              await tester.tap(find.byType(NavigationDestination).at(2));
-              await tester.pumpAndSettle();
-              expect(find.byType(MasteryDashboardScreen), findsOneWidget);
-              expect(
-                tester
-                    .widget<NavigationBar>(find.byType(NavigationBar))
-                    .selectedIndex,
-                2,
+              await tester.tap(find.byTooltip('ภาพรวมการเรียน'));
+              await _pumpUntil(
+                tester,
+                () => find.byType(MasteryDashboardScreen).evaluate().isNotEmpty,
               );
-              expect(_metric(tester, 'คะแนนประสบการณ์', offstage: true), '0');
+              expect(find.byType(MasteryDashboardScreen), findsOneWidget);
+              await tester.pageBack();
+              await _pumpUntil(
+                tester,
+                () => find
+                    .byKey(const ValueKey('word-mileage'))
+                    .evaluate()
+                    .isNotEmpty,
+              );
               final collapsedDependencies = AppDependencies(
                 runtimeStatus: dependencies.runtimeStatus,
                 config: dependencies.config,
@@ -199,13 +210,7 @@ void main() {
                   child: const MaterialApp(home: MainNavigationScreen()),
                 ),
               );
-              expect(find.byType(NavigationDestination), findsNWidgets(2));
-              expect(
-                tester
-                    .widget<NavigationBar>(find.byType(NavigationBar))
-                    .selectedIndex,
-                1,
-              );
+              expect(find.byType(NavigationDestination), findsNothing);
               expect(find.byType(ProfileSettingsScreen), findsOneWidget);
               await _pumpUntil(
                 tester,
@@ -218,28 +223,34 @@ void main() {
               continue;
             }
 
-            await tester.tap(find.byType(NavigationDestination).last);
-            await _pumpUntil(
-              tester,
-              () => _metricFinder('คะแนนประสบการณ์').evaluate().isNotEmpty,
-            );
-            await tester.pumpAndSettle();
+            await _openProfile(tester);
             expect(
-              tester.state(find.byType(ProfileSettingsScreen)),
-              same(profileState),
+              tester.state(
+                find.byType(MainNavigationScreen, skipOffstage: false),
+              ),
+              same(shellState),
             );
             expect(_metric(tester, 'คะแนนประสบการณ์'), '$completed');
             expect(_metric(tester, 'คำตอบที่ใช้คำนวณ'), '$completed');
             if (completed == 1) {
               now = now.add(const Duration(days: 365));
-              await tester.tap(find.byType(NavigationDestination).first);
-              await tester.pump();
+              await tester.pageBack();
+              await _pumpUntil(
+                tester,
+                () => find
+                    .byKey(const ValueKey('word-mileage'))
+                    .evaluate()
+                    .isNotEmpty,
+              );
             }
           }
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(milliseconds: 1));
-          await tester.runAsync(database.close);
+          var closed = false;
+          final close = database.close().whenComplete(() => closed = true);
+          await _pumpUntil(tester, () => closed);
+          await close;
           await tester.pump(const Duration(milliseconds: 1));
           messenger.setMockMethodCallHandler(
             const MethodChannel('flutter_tts'),
@@ -309,10 +320,37 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   );
 }
 
+Future<void> _openProfile(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('shell-drawer-button')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  final account = find.descendant(
+    of: find.byType(Drawer),
+    matching: find.text('บัญชี'),
+  );
+  await tester.scrollUntilVisible(
+    account,
+    200,
+    scrollable: find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.tap(account);
+  await _pumpUntil(
+    tester,
+    () => _metricFinder('คะแนนประสบการณ์').evaluate().isNotEmpty,
+  );
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 Future<void> _practiceDue(WidgetTester tester) async {
   final due = find.widgetWithText(FilledButton, 'ทบทวนคำนี้');
+  await tester.pump(const Duration(milliseconds: 350));
   await _pumpUntil(tester, () => due.evaluate().isNotEmpty);
-  await tester.tap(due);
+  await tester.ensureVisible(due);
+  await _pumpUntil(tester, () => due.hitTestable().evaluate().isNotEmpty);
+  await tester.tap(due.hitTestable());
   await _pumpUntil(
     tester,
     () => find.byType(SrsFlashcardsScreen).evaluate().isNotEmpty,
@@ -333,6 +371,18 @@ Future<void> _practiceDue(WidgetTester tester) async {
     tester,
     () => find.byType(NavigationBar).evaluate().isNotEmpty,
   );
+  await tester.pump(const Duration(milliseconds: 350));
+  final menu = find.byKey(const ValueKey('shell-drawer-button'));
+  await tester.scrollUntilVisible(
+    menu,
+    -240,
+    scrollable: find.descendant(
+      of: find.byType(ChooseModeScreen),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(menu.hitTestable(), findsOneWidget);
 }
 
 final class _Guest extends Fake implements GuestSessionService {}

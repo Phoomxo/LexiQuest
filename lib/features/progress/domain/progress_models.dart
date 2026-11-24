@@ -193,7 +193,12 @@ final class SessionHistoryEntry {
   final List<OriginalSrsRecallAnswer>? originalRecallAnswers;
 }
 
-typedef LocalDatabaseHealth = ({int version, int tableCount, bool integrityOk});
+typedef LocalDatabaseHealth = ({
+  int version,
+  int tableCount,
+  bool integrityOk,
+  int sizeBytes,
+});
 
 /// Illustrative mean recall with no intervening reviews, sampled every five days.
 typedef RetentionProjection = ({int wordCount, List<double> samples});

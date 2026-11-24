@@ -1,19 +1,18 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../config/lexiquest_design_system.dart';
+import '../config/m3_theme.dart';
 
 /// LexiChronometer 60-Microtick Dial (LexiQuest Deep Focus Engine).
-/// Renders an authentic dark-mode study timer with 60 radial second ticks,
-/// a dual-tone glowing progress arc, and central digital countdown.
+/// Displays the remaining study time with a radial progress dial.
 class LexiChronometer extends StatelessWidget {
   const LexiChronometer({
     super.key,
     required this.remainingSeconds,
     required this.totalSeconds,
     this.size = 280.0,
-    this.primaryColor = LQColors.electricCyan,
-    this.secondaryColor = LQColors.vividIndigo,
-    this.trackColor = const Color(0xFF1E293B),
+    this.primaryColor = M3Theme.primary,
+    this.secondaryColor = M3Theme.mastery,
+    this.trackColor = M3Theme.border,
     this.isRunning = true,
   });
 
@@ -33,7 +32,9 @@ class LexiChronometer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress = totalSeconds > 0 ? (totalSeconds - remainingSeconds) / totalSeconds : 0.0;
+    final progress = totalSeconds > 0
+        ? (totalSeconds - remainingSeconds) / totalSeconds
+        : 0.0;
 
     return Center(
       child: SizedBox(
@@ -53,59 +54,42 @@ class LexiChronometer extends StatelessWidget {
               ),
             ),
 
-            // 2. Center Ambient Glow & Digital Time
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  _formattedTime,
-                  style: LQTypography.display.copyWith(
-                    fontSize: size * 0.17,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.0,
-                    color: Colors.white,
-                    shadows: [
-                      Shadow(
-                        color: primaryColor.withValues(alpha: 0.5),
-                        blurRadius: 16,
+            SizedBox(
+              width: size * .72,
+              height: size * .52,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _formattedTime,
+                      style: TextStyle(
+                        fontSize: size * .17,
+                        fontWeight: FontWeight.w900,
+                        color: M3Theme.ink,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withValues(alpha: 0.15),
-                    borderRadius: LQRounds.roundedPill,
-                    border: Border.all(
-                      color: primaryColor.withValues(alpha: 0.35),
-                      width: 1.0,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: isRunning ? primaryColor : Colors.grey,
-                          shape: BoxShape.circle,
-                        ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
+                      decoration: BoxDecoration(
+                        color: primaryColor.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Text(
                         isRunning ? 'กำลังจับเวลา' : 'หยุดชั่วคราว',
-                        style: LQTypography.caption.copyWith(
+                        style: TextStyle(
                           color: primaryColor,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -141,8 +125,14 @@ class _ChronometerPainter extends CustomPainter {
       final outerR = radius - 4.0;
       final innerR = outerR - tickLength;
 
-      final p1 = Offset(center.dx + outerR * math.cos(angle), center.dy + outerR * math.sin(angle));
-      final p2 = Offset(center.dx + innerR * math.cos(angle), center.dy + innerR * math.sin(angle));
+      final p1 = Offset(
+        center.dx + outerR * math.cos(angle),
+        center.dy + outerR * math.sin(angle),
+      );
+      final p2 = Offset(
+        center.dx + innerR * math.cos(angle),
+        center.dy + innerR * math.sin(angle),
+      );
 
       final tickFraction = i / tickCount;
       final isElapsed = tickFraction <= progress;
@@ -150,7 +140,9 @@ class _ChronometerPainter extends CustomPainter {
       final tickPaint = Paint()
         ..color = isElapsed
             ? primaryColor
-            : (isMajor ? trackColor.withValues(alpha: 0.9) : trackColor.withValues(alpha: 0.4))
+            : (isMajor
+                  ? trackColor.withValues(alpha: 0.9)
+                  : trackColor.withValues(alpha: 0.4))
         ..strokeWidth = isMajor ? 2.0 : 1.0
         ..strokeCap = StrokeCap.round;
 
@@ -205,7 +197,8 @@ class _ChronometerPainter extends CustomPainter {
   bool shouldRepaint(covariant _ChronometerPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.primaryColor != primaryColor ||
-      oldDelegate.secondaryColor != secondaryColor;
+      oldDelegate.secondaryColor != secondaryColor ||
+      oldDelegate.trackColor != trackColor;
 }
 
 /// Backwards compatibility alias
