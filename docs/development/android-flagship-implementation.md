@@ -122,3 +122,24 @@ On the original `LexiQuest_Synthetic_API35` guest, `adb install -r` upgraded 43 
 Three DeviceQA words already had future-dated v42 evidence from a prior emulator clock test. On those words the newer chronological evidence continued to govern the due-time projection. The travel deck verified each fresh interval without changing the guest clock.
 
 The comparison sheet pairs master screens 07, 13, 14 and 15 with captures of the live 320×640 emulator. Grades wrap into two columns, the duel puts contestants side by side, and the spelling boss uses a single text field. The sheet, screenshots, SQLite fingerprints, test logs and versioned APK are in `build/flagship-v44-device/`.
+
+## Android 15 upgrade to build 45, 25 November 2026
+
+The debug APK was built from `main` at `aa042f1c` with cloud sync disabled. Its SHA-256 was `e40fe1efb0e9419bf171308b17e3ba099d35eacbf75e88c54b87868b4f347269`. The installed binary matched this digest. APK Signature Scheme v2 and the pinned Debug LiteRT runtime verification passed.
+
+`adb install -r` upgraded version 44 to 45 on `LexiQuest_Synthetic_API35`. Android retained the original `firstInstallTime` of `2026-11-24 10:19:41`. All 39 application tables matched their pre-upgrade row counts and logical SHA-256 digests. SQLite reported schema 27 and `quick_check` returned `ok`.
+
+The spelling boss and crossword now save completed rounds in owner-scoped Drift learning sessions. Repeating a save reuses the round ID. The exercise records are excluded from scored recall history. A disk-backed regression covers reopening, retries, conflicting results, owner isolation, export and deletion. Ghost Duel clears its visible prompt and history when the active local owner changes, including while the learner is idle.
+
+| Screen | Live exercise on the 320×640 emulator |
+| --- | --- |
+| 07 · Flashcards | Again, Hard, Good and Easy shared the same top edge at 474 px. Each button was 64 px high. Grading luggage, ticket, platform and receipt produced due intervals of 5 minutes, 1.2 days, 4.5 days and 12 days respectively. |
+| 13 · Boss Battle | The native keyboard filled the letter cells. Spelling ephemeral, meticulous and sustainable completed the round. After a cold reopen, the screen read back 3/3. |
+| 14 · Ghost Shadow Duel | The live timer and player prompt appeared above the previous performance. The learner answered luggage and dog correctly. Drift retained a completed 2/2 round. |
+| 15 · Crossword | The board appeared above the horizontal and vertical clue controls. The learner filled ticket, chair, train, apple and receipt. After a cold reopen, the screen read back 5/5. |
+
+The post-game snapshot and the cold-reopen snapshot matched across all 39 tables. Each arcade round had one completion. The five original fixture fingerprints still matched for the DeviceQA vocabulary, scanner entry, assessments, quiz answers and 50 XP receipt.
+
+The canonical checkout passed `flutter analyze --no-pub` and all 2,518 Flutter tests in 10m23s. All 370 committed build inputs matched their Git archive after compilation. The comparison uses the original blueprint crops and live emulator captures. Differences in screen height, artwork and synthetic exercise content remain visible. The emulator was left at Home.
+
+[Master blueprint, build 44 and build 45 comparison](flagship-v45-blueprint-comparison.png). Detailed SQLite fingerprints, gameplay captures, APK, signature and logs are under `build/flagship-v45-device/`.
