@@ -105,3 +105,20 @@ Implementation commit `27f53bdc` on `main` covers the eight requested changes. B
 | APK | The Debug LiteRT verifier passed. SHA-256 `D3F02156ED85D8999614D015C1568A2B9BCE60EFF3A924DBBE89F903B9215169`. Built from the canonical working directory including its pre-existing shell edits. |
 
 The analysis, tests, redacted launch log, file hashes, Android package snapshots and screenshots are under `build/definitive-blueprint-verification/`. All new learning fixtures used synthetic data.
+
+## Android 15 upgrade to build 44, 25 November 2026
+
+Built the debug APK from a Git archive of `main` at `1eeaaede`. All 729 archived inputs matched after compilation. The installed APK matched SHA-256 `e365c58584a8dc62fba6a01c243e8d470af886239d70fe20b44de9327a1ee2b8`. APK Signature Scheme v2 and the pinned LiteRT verifier passed. Six build identity tests passed in the archive. The canonical checkout passed static analysis and all 2,512 Flutter tests.
+
+On the original `LexiQuest_Synthetic_API35` guest, `adb install -r` upgraded 43 to 44. The original installation time remained `2026-11-24 10:19:41`. All 39 application tables had the same row counts and SHA-256 hashes before installation, immediately afterward and in the initial launch snapshot. After gameplay, SQLite still reported schema 27 and quick_check ok. The five fixture fingerprints still matched for the vocabulary set, scanner entry, assessments, original quiz answers and 50 XP quest receipt.
+
+| Emulator exercise | Observed result |
+| --- | --- |
+| Boss Battle | Correctly spelled ephemeral, meticulous and sustainable. Boss HP reached 65 after the first word and the result screen listed all three. |
+| Ghost Shadow Duel | Finished two one-word rounds. The first recorded an incorrect answer, the second correctly answered canine with dog and reduced ghost HP from 77 to 62. Both completed sessions were present in Drift. |
+| Crossword | Solved the 8×8 board with BOOK and RECEIPT across and TICKET and TRAIN down. The grid showed 4 of 4 and marked all letters correct. |
+| Four flashcard grades | Completed two four-word source-practice decks through the file picker. Every grade was recorded. In the travel deck, luggage/Again, ticket/Hard, platform/Good and receipt/Easy produced exact due-time offsets of 300,000, 103,680,000, 388,800,000 and 1,036,800,000 milliseconds. |
+
+Three DeviceQA words already had future-dated v42 evidence from a prior emulator clock test. On those words the newer chronological evidence continued to govern the due-time projection. The travel deck verified each fresh interval without changing the guest clock.
+
+The comparison sheet pairs master screens 07, 13, 14 and 15 with captures of the live 320×640 emulator. Grades wrap into two columns, the duel puts contestants side by side, and the spelling boss uses a single text field. The sheet, screenshots, SQLite fingerprints, test logs and versioned APK are in `build/flagship-v44-device/`.
