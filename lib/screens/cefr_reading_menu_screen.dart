@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config/m3_theme.dart';
+import '../features/learning/application/vocabulary_assessment_use_cases.dart';
+import '../features/learning/data/drift_vocabulary_assessment_repository.dart';
 import '../navigation/app_routes.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
@@ -11,6 +14,7 @@ import 'cefr_article_reader_screen.dart';
 import 'cefr_diagnostic_test_screen.dart';
 import 'cefr_selection_screen.dart';
 import 'learning_world_map_screen.dart';
+import 'vocabulary_assessment_screen.dart';
 
 class CefrReadingMenuScreen extends StatelessWidget {
   const CefrReadingMenuScreen({
@@ -67,7 +71,9 @@ class CefrReadingMenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final features = AppDependenciesScope.maybeOf(context)?.features;
+    final dependencies = AppDependenciesScope.maybeOf(context);
+    final features = dependencies?.features;
+    final database = dependencies?.database;
     final canRead =
         fieldFeatures.isVisible(FieldFeature.reading) &&
         (features?.isVisible(Feature.reading) ?? true);
@@ -85,7 +91,17 @@ class CefrReadingMenuScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               if (canRead) ...[
-                if (canBrowse)
+                if (canBrowse) ...[
+                  ListTile(
+                    leading: const Icon(Icons.route_outlined),
+                    title: const Text('แผนที่การเรียนรู้'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _open(
+                      context,
+                      'learning-map',
+                      (_) => const LearningWorldMapScreen(),
+                    ),
+                  ),
                   ListTile(
                     leading: const Icon(Icons.map_outlined),
                     title: const Text('เลือกคำตามระดับ'),
@@ -97,6 +113,7 @@ class CefrReadingMenuScreen extends StatelessWidget {
                       (_) => const LearningWorldMapScreen(sampleDeck: true),
                     ),
                   ),
+                ],
                 ListTile(
                   leading: const Icon(Icons.quiz_outlined),
                   title: const Text('ลองตอบก่อนเลือกระดับ'),
@@ -119,6 +136,28 @@ class CefrReadingMenuScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (canBrowse && database != null && dependencies != null)
+                  ListTile(
+                    leading: const Icon(Icons.fact_check_outlined),
+                    title: const Text('แบบทดสอบวัดระดับคำศัพท์ภาษาอังกฤษ'),
+                    subtitle: const Text('30 ข้อพร้อมประวัติผลแบบออฟไลน์'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _open(
+                      context,
+                      'assessment',
+                      (_) => VocabularyAssessmentScreen(
+                        assessment: VocabularyAssessmentUseCases(
+                          repository: DriftVocabularyAssessmentRepository(
+                            database,
+                            dependencies.buildInfo,
+                          ),
+                          now: DateTime.now,
+                          createId: () => const Uuid().v4(),
+                        ),
+                        ownerChanges: dependencies.watchLocalOwnerWrites(),
+                      ),
+                    ),
+                  ),
                 for (final level in _articles.keys)
                   ListTile(
                     leading: const Icon(Icons.menu_book_outlined),
