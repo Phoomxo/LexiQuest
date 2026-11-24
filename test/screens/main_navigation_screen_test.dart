@@ -6,6 +6,7 @@ import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
 import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/main_navigation_screen.dart';
 import 'package:vocab_learning_app/screens/profile_settings_screen.dart';
+import 'package:vocab_learning_app/widgets/ios_translucent_tab_bar.dart';
 
 void main() {
   void useCompactViewport(WidgetTester tester) {
@@ -46,6 +47,32 @@ void main() {
     expect(find.text('ภาพรวมการเรียน'), findsOneWidget);
 
     await tester.tap(find.byType(NavigationDestination).at(3));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileSettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('iOS translucent tab bar renders with หน้าหลัก label and switches tabs', (
+    WidgetTester tester,
+  ) async {
+    useCompactViewport(tester);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MainNavigationScreen(useIosTabBar: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(IosTranslucentTabBar), findsOneWidget);
+    expect(find.text('หน้าหลัก'), findsOneWidget);
+    expect(find.text('คลังคำศัพท์'), findsOneWidget);
+    expect(find.text('ความก้าวหน้า'), findsOneWidget);
+    expect(find.text('บัญชี'), findsOneWidget);
+
+    await tester.tap(find.text('ความก้าวหน้า'));
+    await tester.pumpAndSettle();
+    expect(find.text('ภาพรวมการเรียน'), findsOneWidget);
+
+    await tester.tap(find.text('บัญชี'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileSettingsScreen), findsOneWidget);
   });

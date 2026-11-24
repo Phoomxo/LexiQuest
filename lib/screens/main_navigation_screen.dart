@@ -9,6 +9,7 @@ import '../runtime/field_feature.dart';
 import '../runtime/field_feature_registry.dart';
 import '../runtime/registries/feature_registry.dart';
 import '../navigation/app_routes.dart';
+import '../widgets/ios_translucent_tab_bar.dart';
 import 'ai_tutor_screen.dart';
 import 'categories_page.dart';
 import 'cefr_article_reader_screen.dart';
@@ -29,10 +30,12 @@ class MainNavigationScreen extends StatefulWidget {
     super.key,
     this.initialIndex = 0,
     this.featureRegistry,
+    this.useIosTabBar = false,
   });
 
   final int initialIndex;
   final FieldFeatureRegistry? featureRegistry;
+  final bool useIosTabBar;
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -425,6 +428,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
           bottomNavigationBar: useRail || !showNavigation
               ? null
+              : widget.useIosTabBar
+              ? IosTranslucentTabBar(
+                  currentIndex: _currentIndex,
+                  onTap: _selectDestination,
+                  items: [
+                    for (final entry in _entries)
+                      IosTabItem(
+                        label: entry.label == 'ฝึกภาษา'
+                            ? 'หน้าหลัก'
+                            : entry.label,
+                        iconType: _mapIconType(entry.icon),
+                      ),
+                  ],
+                )
               : NavigationBar(
                   selectedIndex: _currentIndex,
                   onDestinationSelected: _selectDestination,
@@ -440,6 +457,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         );
       },
     );
+  }
+
+  IosIconType _mapIconType(IconData icon) {
+    if (icon == Icons.school_outlined ||
+        icon == Icons.school ||
+        icon == Icons.home_outlined ||
+        icon == Icons.home) {
+      return IosIconType.home;
+    } else if (icon == Icons.menu_book_outlined || icon == Icons.menu_book) {
+      return IosIconType.library;
+    } else if (icon == Icons.analytics_outlined || icon == Icons.analytics) {
+      return IosIconType.chart;
+    }
+    return IosIconType.profile;
   }
 
   void _selectDestination(int index) {
