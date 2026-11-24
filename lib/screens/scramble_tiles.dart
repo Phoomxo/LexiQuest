@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../features/learning/domain/learning_models.dart';
+
 class ScrambleTiles extends StatelessWidget {
+  /// Uses the pinned question produced by `ScramblePromptPolicy` for this round.
   ScrambleTiles({
     super.key,
-    required List<String> tokens,
+    required this.question,
     required List<int> order,
-    required this.isSentence,
     this.onChanged,
     this.onCheck,
-  }) : assert(order.every((index) => index >= 0 && index < tokens.length)),
+  }) : assert(question.kind.isScramble),
+       assert(
+         order.every(
+           (index) => index >= 0 && index < question.scrambleTokens.length,
+         ),
+       ),
        assert(order.toSet().length == order.length),
-       tokens = List.unmodifiable(tokens),
        order = List.unmodifiable(order);
 
-  final List<String> tokens;
+  final QuizQuestion question;
   final List<int> order;
-  final bool isSentence;
   final ValueChanged<List<int>>? onChanged;
   final VoidCallback? onCheck;
 
@@ -25,6 +30,8 @@ class ScrambleTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = question.scrambleTokens;
+    final isSentence = question.kind == QuizPromptKind.sentenceScramble;
     final selected = order.toSet();
     final canEdit = onChanged != null;
     final canUndo = canEdit && order.isNotEmpty;

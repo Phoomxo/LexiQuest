@@ -1119,9 +1119,8 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             if (isScramble) ...[
               const SizedBox(height: 16),
               ScrambleTiles(
-                tokens: question.scrambleTokens,
+                question: question,
                 order: _scrambleOrder,
-                isSentence: isSentence,
                 onChanged: _answered || _saving || _attemptId != null
                     ? null
                     : (order) => setState(() => _scrambleOrder = order),
