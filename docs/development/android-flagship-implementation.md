@@ -91,3 +91,17 @@ Treat the master spec’s physical table count as descriptive. `AppDatabase.sche
 - `adb install -r` upgraded the existing Android 15 API 35 isolated guest from v42 to v43. Android reported version code 43 with the original `firstInstallTime` of `2026-11-24 10:19:41`. The installed APK matched the host hash. SQLite `quick_check` returned `ok` and `user_version` remained 27.
 - Before installation, immediately after installation, and after cold launch, the five data fingerprints matched the v42 baseline. The data included five `DeviceQA` words, one `water bottle` with its 59-character scanner source, two assessments, five answers from the original quiz, and a single 50 XP claim and ledger entry. All six SRS rows matched, including the four words reviewed in Matching Pairs, `platform` from Cloze, and the untouched `chair` schedule. The v42 Matching round retained four correct and one incorrect answer, and its Cloze round retained one correct answer.
 - The isolated emulator was stopped gracefully with v43 installed. The v43 evidence helper closes SQLite, calls `gc.collect()`, and verifies that each new temporary capture was removed. Automatic policy review rejected the direct `Remove-Item` command for the old synthetic `tmp7o0t55ee` directory. The APK, build logs, `verification-summary.json`, and the package and SQLite snapshots are in `build/flagship-v43-device`.
+
+## Definitive blueprint verification, 25 November 2026
+
+Implementation commit `27f53bdc` on `main` covers the eight requested changes. Both practice menus open the owner-scoped sentence exercise. Wrong quiz and matching answers expose Astra diagnostics. Review pairs are selected from the active deck. Flashcards use the blueprint's fixed four intervals of 5 minutes, 1.2 days, 4.5 days and 12 days. The sanctuary opens the due deck and reads review credits from receipts. Boss HP changes on correct spelling, the ghost duel shows elapsed milliseconds alongside historical performance, and the 8×8 crossword selects intersecting words from the learner's library.
+
+| Check | Observed result |
+| --- | --- |
+| Static analysis | `flutter analyze --no-pub` reported no issues |
+| Windows regression suite | `flutter test --no-pub --reporter expanded` passed 2,512 tests in 9m49s. Two reviewed Windows golden images were updated. Linux rendering was not exercised. |
+| Emulator launch | `flutter run` installed and opened debug 1.0.0+43 on the original Android 15 guest. Android retained the first installation time of `2026-11-24 10:19:41`. Cloud sync was disabled. |
+| Live UI | Navigated to Mastery and observed SQLite v27, 39 tables and a successful integrity check. Opened the spelling boss from Practice and observed the cat, golem, full HP and spell input. The emulator was left running on that screen. |
+| APK | The Debug LiteRT verifier passed. SHA-256 `D3F02156ED85D8999614D015C1568A2B9BCE60EFF3A924DBBE89F903B9215169`. Built from the canonical working directory including its pre-existing shell edits. |
+
+The analysis, tests, redacted launch log, file hashes, Android package snapshots and screenshots are under `build/definitive-blueprint-verification/`. All new learning fixtures used synthetic data.
