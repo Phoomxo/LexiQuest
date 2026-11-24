@@ -30,4 +30,41 @@ void main() {
     expect(report.cohensDEffectSize > 1.0, isTrue);
     expect(report.effectSizeInterpretation, contains('Large'));
   });
+
+  test('keeps the 80/80 criterion and its tolerance distinct', () {
+    final report = BrahmawongResearchAnalyticsService.evaluateEfficiency(
+      processQuizScores: [7.75, 7.75],
+      maxProcessScore: 10,
+      postTestScores: [9.5, 9.5],
+      maxPostTestScore: 10,
+      preTestScores: const [],
+    );
+
+    expect(report.e1ProcessEfficiency, 77.5);
+    expect(report.e2ProductEfficiency, 95);
+    expect(report.satisfies8080Standard, isFalse);
+    expect(report.meetsToleranceAdjustedMinimum, isTrue);
+    expect(report.effectSizeInterpretation, 'Insufficient data');
+  });
+
+  test('rejects unequal sample counts and impossible score ranges', () {
+    for (final processScores in [
+      [7.0],
+      [-1.0, 8.0],
+      [11.0, 8.0],
+      [double.nan, 8.0],
+    ]) {
+      final report = BrahmawongResearchAnalyticsService.evaluateEfficiency(
+        processQuizScores: processScores,
+        maxProcessScore: 10,
+        postTestScores: [9, 9],
+        maxPostTestScore: 10,
+        preTestScores: const [],
+      );
+
+      expect(report.effectSizeInterpretation, 'Insufficient data');
+      expect(report.satisfies8080Standard, isFalse);
+      expect(report.meetsToleranceAdjustedMinimum, isFalse);
+    }
+  });
 }
