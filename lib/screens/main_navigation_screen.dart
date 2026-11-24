@@ -374,7 +374,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           'ต้องเชื่อมต่อผู้ช่วย AI และยินยอมก่อนใช้งาน',
                       onTap: () => _pushDestination(
                         'gemini/tutor',
-                        const AiTutorScreen(),
+                        const AiTutorScreen(restoreComposerDraft: true),
                       ),
                       onSetup: () => _pushDestination(
                         'gemini/settings',

@@ -15,6 +15,7 @@ import 'features/sync/platform/background_sync_scheduler.dart';
 import 'features/sync/platform/workmanager_sync_scheduler.dart';
 import 'navigation/app_route_factory.dart';
 import 'navigation/app_routes.dart';
+import 'screens/ai_tutor_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -199,7 +200,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return AppAppearanceScope(
+    final app = AppAppearanceScope(
       controller: _appAppearance,
       child: AnimatedBuilder(
         animation: _appAppearance,
@@ -249,6 +250,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             },
           ),
         ),
+      ),
+    );
+    return RootRestorationScope(
+      restorationId: 'lexiquest-tutor-ui',
+      child: AiTutorDraftRestorationScope(
+        tutor: widget.dependencies.geminiTutor,
+        child: app,
       ),
     );
   }

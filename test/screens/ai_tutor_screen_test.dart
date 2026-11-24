@@ -437,6 +437,34 @@ void main() {
     },
   );
 
+  testWidgets('Quick Actions trigger correct modes', (tester) async {
+    final tutor = _FakeGeminiTutor();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiTutorScreen(
+          voice: VoiceUseCases(_FakeVoice()),
+          geminiTutor: tutor,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Test "ช่วยฉันคิดทีละขั้น" (Guided mode)
+    await tester.tap(find.text('ช่วยฉันคิดทีละขั้น'));
+    await tester.pumpAndSettle();
+    expect(tutor.modes.last, GeminiTutorMode.guided);
+
+    // The quick action sends a prompt; the similarly named mode only selects.
+    await tester.tap(find.widgetWithText(ActionChip, 'ขอคำอธิบาย'));
+    await tester.pumpAndSettle();
+    expect(tutor.modes.last, GeminiTutorMode.direct);
+
+    // Test "สร้างตัวอย่าง" (Direct mode)
+    await tester.tap(find.text('สร้างตัวอย่าง'));
+    await tester.pumpAndSettle();
+    expect(tutor.modes.last, GeminiTutorMode.direct);
+  });
+
   testWidgets('mode and round actions have Android sized touch targets', (
     tester,
   ) async {
@@ -457,6 +485,27 @@ void main() {
     ]) {
       expect(tester.getSize(finder).height, greaterThanOrEqualTo(48));
     }
+  });
+
+  testWidgets('manual input uses guided mode by default', (tester) async {
+    final tutor = _FakeGeminiTutor();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiTutorScreen(
+          voice: VoiceUseCases(_FakeVoice()),
+          geminiTutor: tutor,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('ai-tutor-input'));
+    await tester.enterText(input, 'Hello world');
+    await tester.tap(find.byKey(const ValueKey('ai-tutor-send')));
+    await tester.pump();
+
+    expect(tutor.modes, [GeminiTutorMode.guided]);
+    expect(tutor.messages, ['Hello world']);
   });
 
   testWidgets(

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import '../config/m3_theme.dart';
@@ -48,6 +50,118 @@ final class TutorWordDraft {
   final String? spelling;
 }
 
+/// Holds the main-menu composer's unsent text in Flutter's OS restoration data.
+class AiTutorDraftRestorationScope extends StatefulWidget {
+  const AiTutorDraftRestorationScope({
+    super.key,
+    required this.tutor,
+    required this.child,
+  });
+
+  final GeminiTutorController? tutor;
+  final Widget child;
+
+  @override
+  State<AiTutorDraftRestorationScope> createState() =>
+      _AiTutorDraftRestorationScopeState();
+}
+
+class _AiTutorDraftRestorationScopeState
+    extends State<AiTutorDraftRestorationScope>
+    with RestorationMixin {
+  final _draft = RestorableStringN(null);
+  StreamSubscription<int>? _invalidations;
+  bool _registered = false;
+
+  @override
+  String get restorationId => 'ai-tutor-draft';
+
+  @override
+  void initState() {
+    super.initState();
+    _observeOwner();
+  }
+
+  @override
+  void didUpdateWidget(covariant AiTutorDraftRestorationScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.tutor, oldWidget.tutor)) {
+      clear();
+      _observeOwner();
+    }
+  }
+
+  void _observeOwner() {
+    unawaited(_invalidations?.cancel());
+    _invalidations = widget.tutor?.invalidations.listen(
+      (_) => clear(),
+      onError: (Object _) => clear(),
+    );
+  }
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_draft, 'unsent');
+    _registered = true;
+  }
+
+  String? read(GeminiTutorController tutor, GeminiScope owner) {
+    if (!_registered || !identical(tutor, widget.tutor)) return null;
+    final saved = _draft.value;
+    if (saved == null) return null;
+    final prefix = '${_ownerBinding(owner)}:';
+    if (!saved.startsWith(prefix)) {
+      clear();
+      return null;
+    }
+    final text = saved.substring(prefix.length);
+    if (text.length <= 500 && text.trim().isNotEmpty) return text;
+    clear();
+    return null;
+  }
+
+  void write(GeminiTutorController tutor, GeminiScope owner, String text) {
+    if (!_registered || !identical(tutor, widget.tutor)) return;
+    _draft.value = text.length <= 500 && text.trim().isNotEmpty
+        ? '${_ownerBinding(owner)}:$text'
+        : null;
+  }
+
+  void clear() {
+    if (_registered) _draft.value = null;
+  }
+
+  String _ownerBinding(GeminiScope scope) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([scope.ownerId, scope.firebaseUid, scope.isAnonymous]),
+        ),
+      )
+      .toString();
+
+  @override
+  void dispose() {
+    unawaited(_invalidations?.cancel());
+    _registered = false;
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _AiTutorDraftStorage(storage: this, child: widget.child);
+}
+
+class _AiTutorDraftStorage extends InheritedWidget {
+  const _AiTutorDraftStorage({required this.storage, required super.child});
+
+  final _AiTutorDraftRestorationScopeState storage;
+
+  @override
+  bool updateShouldNotify(_AiTutorDraftStorage oldWidget) =>
+      !identical(oldWidget.storage, storage);
+}
+
 class AiTutorScreen extends StatefulWidget {
   const AiTutorScreen({
     super.key,
@@ -56,6 +170,7 @@ class AiTutorScreen extends StatefulWidget {
     this.speechPractice,
     this.wordDraft,
     this.learning,
+    this.restoreComposerDraft = false,
   });
 
   final VoiceUseCases? voice;
@@ -63,6 +178,7 @@ class AiTutorScreen extends StatefulWidget {
   final SpeechPracticeUseCases? speechPractice;
   final TutorWordDraft? wordDraft;
   final LearningUseCases? learning;
+  final bool restoreComposerDraft;
 
   @override
   State<AiTutorScreen> createState() => _AiTutorScreenState();
@@ -70,14 +186,6 @@ class AiTutorScreen extends StatefulWidget {
 
 class _AiTutorScreenState extends State<AiTutorScreen>
     with WidgetsBindingObserver {
-  static const _scenarios = [
-    'สัมภาษณ์งาน',
-    'เช็กอินที่สนามบิน',
-    'สั่งอาหารที่คาเฟ่',
-    'ประชุมวิชาการ',
-    'เช็กอินโรงแรม',
-  ];
-
   late final VoiceUseCases _voiceProvider;
   bool _ownsVoiceProvider = false;
   GeminiTutorController? _tutor;
@@ -85,10 +193,13 @@ class _AiTutorScreenState extends State<AiTutorScreen>
   StreamSubscription<int>? _scopeSubscription;
   SpeechPracticeUseCases? _speech;
   final TextEditingController _inputController = TextEditingController();
+  final GlobalKey _composerSlot = GlobalKey();
+  _AiTutorDraftRestorationScopeState? _draftStorage;
+  ({GeminiScope owner, int epoch})? _verifiedDraftOwner;
+  String _observedComposerText = '';
   final ScrollController _scrollController = ScrollController();
   final List<ChatMessage> _messages = [];
   GeminiCancellation? _generationCancellation;
-  String _selectedScenario = _scenarios.first;
   GeminiTutorMode _selectedMode = GeminiTutorMode.guided;
   int _sendAttempts = 0;
   bool _sending = false;
@@ -116,7 +227,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     WidgetsBinding.instance.addObserver(this);
     _voiceProvider = widget.voice ?? VoiceUseCases.createDefault();
     _ownsVoiceProvider = widget.voice == null;
-    _inputController.addListener(() => _draftPending = false);
+    _inputController.addListener(_onComposerChanged);
   }
 
   @override
@@ -133,6 +244,11 @@ class _AiTutorScreenState extends State<AiTutorScreen>
 
   void _resolveTutor() {
     final dependencies = AppDependenciesScope.maybeOf(context);
+    _draftStorage = widget.restoreComposerDraft && widget.wordDraft == null
+        ? context
+              .dependOnInheritedWidgetOfExactType<_AiTutorDraftStorage>()
+              ?.storage
+        : null;
     final resolvedTutor = widget.geminiTutor ?? dependencies?.geminiTutor;
     final draft = _draftHandled ? null : widget.wordDraft;
     _draftHandled = true;
@@ -140,6 +256,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     if (!identical(resolvedTutor, _tutor)) {
       _interactionEpoch += 1;
       _generationCancellation?.cancel();
+      _verifiedDraftOwner = null;
       _inputController.clear();
       _messages.clear();
       _draftPending = false;
@@ -176,6 +293,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
           _hasKey = status.hasKey;
           _providerActive = status.providerConsent;
           _shareLearningSummary = status.shareLearningSummary;
+          _restoreComposer(tutor, scopeEpoch);
           if (draft != null && _draftPending) {
             _draftPending = false;
             if (identical(tutor, draft.controller) &&
@@ -207,24 +325,71 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     }
   }
 
-  Future<void> _sendMessage() async {
+  void _restoreComposer(GeminiTutorController tutor, int epoch) {
+    final storage = _draftStorage;
+    final scope = tutor.scope;
+    if (storage == null || scope == null || _verifiedDraftOwner != null) return;
+    _verifiedDraftOwner = (owner: scope, epoch: epoch);
+    final saved = storage.read(tutor, scope);
+    if (_inputController.text.isNotEmpty) {
+      storage.write(tutor, scope, _inputController.text);
+    } else if (saved != null) {
+      _inputController.value = TextEditingValue(
+        text: saved,
+        selection: TextSelection.collapsed(offset: saved.length),
+      );
+    }
+  }
+
+  void _onComposerChanged() {
+    _draftPending = false;
+    final text = _inputController.text;
+    if (text == _observedComposerText) return;
+    _observedComposerText = text;
+    final verified = _verifiedDraftOwner;
     final tutor = _tutor;
+    if (tutor == null ||
+        verified == null ||
+        verified.owner != tutor.scope ||
+        verified.epoch != tutor.epoch) {
+      return;
+    }
+    _draftStorage?.write(tutor, verified.owner, text);
+  }
+
+  Future<void> _sendQuickAction(String text, GeminiTutorMode mode) async {
+    if (_sending) return;
+    await _sendMessageWithMode(text, mode);
+  }
+
+  Future<void> _sendMessage() async {
     final text = _inputController.text.trim();
+    if (text.isEmpty || _sending) return;
+    await _sendMessageWithMode(text, _selectedMode, fromComposer: true);
+  }
+
+  Future<void> _sendMessageWithMode(
+    String text,
+    GeminiTutorMode mode, {
+    bool fromComposer = false,
+  }) async {
+    final tutor = _tutor;
     if (text.isEmpty || _sending) return;
     if (text.length > 500) {
       setState(
-        () => _error = 'ข้อความต้องไม่เกิน 500 ตัวอักษร กรุณาแก้ไขก่อนส่ง',
+        () => _error =
+            '📝 ข้อความต้องไม่เกิน 500 ตัวอักษร (ตอนนี้ ${text.length} ตัวอักษร)',
       );
       return;
     }
     if (tutor == null) {
-      setState(() => _error = 'ผู้ช่วยฝึกภาษายังไม่พร้อมใช้งาน');
+      setState(() => _error = '⚠️ ผู้ช่วยยังไม่พร้อมใช้งาน กรุณาตั้งค่าก่อน');
       return;
     }
     if (_wordTarget != null && _shareLearningSummary) {
       setState(
         () => _error =
-            'ปิดการแชร์สรุปผลเรียนในการตั้งค่าผู้ช่วย AI ก่อนส่งคำถามจากเนื้อหานี้',
+            '🔒 กรุณาปิดการแชร์สรุปผลเรียนในการตั้งค่าก่อนส่งคำถามจากคำศัพท์นี้',
       );
       return;
     }
@@ -244,8 +409,8 @@ class _AiTutorScreenState extends State<AiTutorScreen>
       );
       return;
     }
-    final scenario = _selectedScenario;
-    final mode = _selectedMode;
+    if (fromComposer) _draftStorage?.clear();
+    final scenario = 'English practice'; // Simplified scenario
     final message = ChatMessage(sender: 'คุณ', text: text, isUser: true);
     final cancellation = GeminiCancellation();
     final epoch = ++_interactionEpoch;
@@ -347,6 +512,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     }
     if (speech == null) {
       setState(() => _error = 'ระบบรู้จำเสียงไม่พร้อมใช้งาน');
+      _scrollToLatest();
       return;
     }
     setState(() {
@@ -371,6 +537,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
             _isListening = false;
             _error = _speechFailureText(failure);
           });
+          _scrollToLatest();
         },
         onStatus: (status) {
           if (_current(epoch, scopeEpoch)) {
@@ -384,6 +551,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     } on SpeechPracticeException catch (error) {
       if (_current(epoch, scopeEpoch)) {
         setState(() => _error = _speechFailureText(error.code));
+        _scrollToLatest();
       }
     } finally {
       if (_current(epoch, scopeEpoch)) setState(() => _startingSpeech = false);
@@ -462,6 +630,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
 
   void _onScopeInvalidated() {
     if (!mounted) return;
+    _verifiedDraftOwner = null;
     _visibleScope = _tutor?.scope;
     unawaited(_cancelAudioForLifecycle());
     setState(() {
@@ -501,6 +670,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     if (_sending || _startingSpeech || _isListening) return;
     _interactionEpoch += 1;
     _draftPending = false;
+    _draftStorage?.clear();
     unawaited(_stopAudio(reportFailure: true));
     setState(() {
       _messages.clear();
@@ -638,326 +808,509 @@ class _AiTutorScreenState extends State<AiTutorScreen>
           IconButton(
             tooltip: 'ตั้งค่าผู้ช่วย AI',
             onPressed: _openGeminiSettings,
-            icon: const Icon(Icons.key_outlined),
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
-      body: AdaptiveContentPane(
-        maxWidth: AdaptiveContentPane.tutorMaxWidth,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            child: Column(
-              children: [
-                if (_wordTarget != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Card(
-                      key: const ValueKey('ai-tutor-word-target'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text('คำที่กำลังฝึก: ${_wordTarget!.spelling}'),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'ไฟล์และข้อความต้นฉบับไม่ได้แนบ ตรวจแก้คำถามก่อนกดส่ง',
-                            ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                TextButton(
-                                  key: const ValueKey(
-                                    'ai-tutor-data-disclosure',
-                                  ),
-                                  onPressed: _showTargetDataDisclosure,
-                                  child: const Text('ดูข้อมูลที่ AI ใช้'),
-                                ),
-                                FilledButton.tonal(
-                                  key: const ValueKey(
-                                    'ai-tutor-practice-target',
-                                  ),
-                                  onPressed: _openingTargetPractice
-                                      ? null
-                                      : _openTargetPractice,
-                                  child: const Text('ฝึกคำนี้'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (_wordDraftNotice && _wordTarget == null)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Text(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight < 180;
+          final composer = KeyedSubtree(
+            key: _composerSlot,
+            child: _buildComposer(context),
+          );
+          if (compact) {
+            return SingleChildScrollView(
+              controller: _scrollController,
+              child: Column(
+                children: [
+                  _buildConversation(context, scrollable: false),
+                  composer,
+                ],
+              ),
+            );
+          }
+          return Column(
+            children: [
+              Expanded(child: _buildConversation(context)),
+              composer,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildConversation(BuildContext context, {bool scrollable = true}) {
+    final content = Column(
+      children: [
+        if (_wordTarget != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Card(
+              key: const ValueKey('ai-tutor-word-target'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('คำที่กำลังฝึก: ${_wordTarget!.spelling}'),
+                    const SizedBox(height: 4),
+                    const Text(
                       'ไฟล์และข้อความต้นฉบับไม่ได้แนบ ตรวจแก้คำถามก่อนกดส่ง',
                     ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final mode in GeminiTutorMode.values)
-                        ChoiceChip(
-                          label: Text(
-                            mode == GeminiTutorMode.guided
-                                ? 'คิดทีละขั้น'
-                                : 'อธิบายให้เลย',
-                          ),
-                          selected: _selectedMode == mode,
-                          onSelected: _sending
-                              ? null
-                              : (_) => setState(() => _selectedMode = mode),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        TextButton(
+                          key: const ValueKey('ai-tutor-data-disclosure'),
+                          onPressed: _showTargetDataDisclosure,
+                          child: const Text('ดูข้อมูลที่ AI ใช้'),
                         ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: _selectedScenario,
-                    decoration: const InputDecoration(
-                      labelText: 'สถานการณ์สนทนา',
-                      border: OutlineInputBorder(),
+                      ],
                     ),
-                    items: [
-                      for (final scenario in _scenarios)
-                        DropdownMenuItem(
-                          value: scenario,
-                          child: Text(
-                            scenario,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: _sending
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              setState(() => _selectedScenario = value);
-                            }
-                          },
-                  ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    _hasKey
-                        ? _providerActive
-                              ? 'ระบบจะส่งข้อความเมื่อคุณกดส่ง ตามความยินยอมในรอบนี้'
-                              : 'กรุณาเปิดการยินยอมสำหรับรอบนี้ในการตั้งค่า'
-                        : 'ตั้งค่าผู้ช่วย AI ก่อนเริ่มใช้งาน',
-                    key: const ValueKey<String>('ai-tutor-key-status'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+              ),
+            ),
+          ),
+        if (_wordDraftNotice && _wordTarget == null)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('ไฟล์และข้อความต้นฉบับไม่ได้แนบ ตรวจแก้คำถามก่อนกดส่ง'),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                _hasKey && _providerActive
+                    ? Icons.check_circle_outline
+                    : Icons.info_outline,
+                size: 16,
+                color: _hasKey && _providerActive
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _hasKey
+                      ? _providerActive
+                            ? 'พร้อมใช้งาน'
+                            : 'กรุณาเปิดการยินยอมในการตั้งค่า'
+                      : 'ตั้งค่าผู้ช่วยก่อนเริ่มใช้งาน',
+                  key: const ValueKey<String>('ai-tutor-key-status'),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final mode in GeminiTutorMode.values)
+                ChoiceChip(
+                  label: Text(
+                    mode == GeminiTutorMode.guided
+                        ? 'คิดทีละขั้น'
+                        : 'อธิบายให้เลย',
+                  ),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: VisualDensity.standard,
+                  selected: _selectedMode == mode,
+                  onSelected: _sending
+                      ? null
+                      : (_) => setState(() => _selectedMode = mode),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'ลองส่งแล้ว $_sendAttempts/8 ครั้งในหน้านี้',
+                key: const ValueKey('ai-tutor-budget'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _sending || _startingSpeech || _isListening
+                    ? null
+                    : _startNewRound,
+                child: const Text('เริ่มรอบใหม่'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _openPractice,
+                child: const Text('กลับไปฝึกคำศัพท์'),
+              ),
+            ],
+          ),
+        ),
+        _messages.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
+                      Icon(
+                        Icons.chat_bubble_outline,
+                        size: 64,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                      ),
+                      const SizedBox(height: 16),
                       Text(
-                        'ลองส่งแล้ว $_sendAttempts/8 ครั้งในหน้านี้',
-                        key: const ValueKey('ai-tutor-budget'),
+                        'พิมพ์หรือพูดภาษาอังกฤษเพื่อเริ่มฝึก',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyLarge,
                       ),
-                      TextButton(
-                        onPressed: _sending || _startingSpeech || _isListening
-                            ? null
-                            : _startNewRound,
-                        child: const Text('เริ่มรอบใหม่'),
-                      ),
-                      TextButton(
-                        onPressed: _openPractice,
-                        child: const Text('กลับไปฝึกคำศัพท์'),
+                      const SizedBox(height: 8),
+                      Text(
+                        'ลองใช้ปุ่มด่วนเหนือช่องพิมพ์เพื่อเริ่มต้น',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                _messages.isEmpty
-                    ? const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'ยังไม่มีบทสนทนา เลือกสถานการณ์แล้วพิมพ์หรือพูด'
-                            'ภาษาอังกฤษเพื่อเริ่มฝึก',
-                            textAlign: TextAlign.center,
+              )
+            : ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                itemCount: _messages.length,
+                itemBuilder: (context, index) {
+                  final message = _messages[index];
+                  final isUser = message.isUser;
+                  final showTimestamp =
+                      index == 0 || _messages[index - 1].isUser != isUser;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: isUser
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        if (showTimestamp)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: 4,
+                              left: 12,
+                              right: 12,
+                            ),
+                            child: Text(
+                              message.sender,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
                           ),
-                        ),
-                      )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _messages.length,
-                        itemBuilder: (context, index) {
-                          final message = _messages[index];
-                          return Align(
-                            alignment: message.isUser
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Card(
-                              color: message.isUser
+                        Align(
+                          alignment: isUser
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            constraints: BoxConstraints(
+                              maxWidth:
+                                  MediaQuery.of(context).size.width * 0.75,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isUser
                                   ? Theme.of(
                                       context,
                                     ).colorScheme.primaryContainer
                                   : Theme.of(
                                       context,
                                     ).colorScheme.surfaceContainerHighest,
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      message.sender,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.labelMedium,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(message.text),
-                                    if (message.model != null)
+                              borderRadius: BorderRadius.only(
+                                topLeft: const Radius.circular(20),
+                                topRight: const Radius.circular(20),
+                                bottomLeft: Radius.circular(isUser ? 20 : 4),
+                                bottomRight: Radius.circular(isUser ? 4 : 20),
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  message.text,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                if (message.model != null) ...[
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.auto_awesome,
+                                        size: 12,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
                                       Text(
                                         'ตอบโดย Gemini',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                            ),
                                       ),
-                                  ],
-                                ),
-                              ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
-                          );
-                        },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    key: const ValueKey<String>('ai-tutor-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                if (_error ==
+                    _speechFailureText(
+                      SpeechFailureCode.permissionPermanentlyDenied,
+                    )) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => AppNavigator.pushPage<void>(
+                      context,
+                      AppPage<void>(
+                        name: 'settings/device-permissions',
+                        builder: (_) => const DevicePermissionCenterScreen(),
                       ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _error!,
-                            key: const ValueKey<String>('ai-tutor-error'),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                        if (_error ==
-                            _speechFailureText(
-                              SpeechFailureCode.permissionPermanentlyDenied,
-                            )) ...[
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            onPressed: () => AppNavigator.pushPage<void>(
-                              context,
-                              AppPage<void>(
-                                name: 'settings/device-permissions',
-                                builder: (_) =>
-                                    const DevicePermissionCenterScreen(),
-                              ),
-                            ),
-                            icon: const Icon(Icons.settings_outlined),
-                            label: const Text('เปิดศูนย์สิทธิ์อุปกรณ์'),
-                          ),
-                        ],
-                      ],
-                    ),
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('เปิดศูนย์สิทธิ์อุปกรณ์'),
                   ),
-                if (_isGenerating)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: LinearProgressIndicator(
-                            semanticsLabel: 'กำลังรอคำตอบจากผู้ช่วย AI',
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              unawaited(_cancelAudioForLifecycle()),
-                          child: const Text('ยกเลิก'),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (_canRetry)
-                  TextButton(
-                    onPressed: _sending ? null : _sendMessage,
-                    child: const Text('ลองส่งอีกครั้ง'),
-                  ),
+                ],
               ],
             ),
           ),
-        ),
-      ),
-      bottomNavigationBar: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AdaptiveContentPane.tutorMaxWidth,
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey<String>('ai-tutor-mic'),
-                    tooltip: _isListening ? 'หยุดฟัง' : 'พูดภาษาอังกฤษ',
-                    onPressed: _sending || _startingSpeech
-                        ? null
-                        : _toggleMicListening,
-                    icon: Icon(_isListening ? Icons.stop : Icons.mic_none),
+        if (_isGenerating)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: LinearProgressIndicator(
+                    semanticsLabel: 'กำลังรอคำตอบจากผู้ช่วย AI',
                   ),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey<String>('ai-tutor-input'),
-                      controller: _inputController,
-                      enabled: !_sending,
-                      maxLength: 500,
-                      minLines: 1,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'ข้อความถึง AI',
-                        hintText: 'พิมพ์ภาษาอังกฤษ...',
-                        border: OutlineInputBorder(),
-                        counterText: '',
-                      ),
-                      onSubmitted: (_) => _sendMessage(),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(_cancelAudioForLifecycle()),
+                  child: const Text('ยกเลิก'),
+                ),
+              ],
+            ),
+          ),
+        if (_canRetry)
+          TextButton(
+            onPressed: _sending ? null : _sendMessage,
+            child: const Text('ลองส่งอีกครั้ง'),
+          ),
+      ],
+    );
+    return AdaptiveContentPane(
+      maxWidth: AdaptiveContentPane.tutorMaxWidth,
+      child: SafeArea(
+        child: scrollable
+            ? SingleChildScrollView(
+                controller: _scrollController,
+                child: content,
+              )
+            : content,
+      ),
+    );
+  }
+
+  Widget _buildComposer(BuildContext context) {
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AdaptiveContentPane.tutorMaxWidth,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Docked InputAccessoryView: Quick Contextual Action Chips (0px gap above composer)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border(
+                    top: BorderSide(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.outlineVariant.withValues(alpha: 0.3),
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey<String>('ai-tutor-send'),
-                    tooltip: 'ส่ง',
-                    onPressed: _sending ? null : () => _sendMessage(),
-                    icon: const Icon(Icons.send),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      if (_wordTarget != null) ...[
+                        FilledButton.tonalIcon(
+                          key: const ValueKey('ai-tutor-practice-target'),
+                          label: const Text('ฝึกคำนี้'),
+                          icon: const Icon(Icons.school_outlined),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: _openingTargetPractice
+                              ? null
+                              : _openTargetPractice,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      _QuickActionChip(
+                        label: 'ช่วยฉันคิดทีละขั้น',
+                        icon: Icons.lightbulb_outline,
+                        isLoading: _sending,
+                        onTap: _sending
+                            ? null
+                            : () => _sendQuickAction(
+                                'Help me think step by step about this word',
+                                GeminiTutorMode.guided,
+                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      _QuickActionChip(
+                        label: 'ขอคำอธิบาย',
+                        icon: Icons.description_outlined,
+                        isLoading: _sending,
+                        onTap: _sending
+                            ? null
+                            : () => _sendQuickAction(
+                                'Explain this word directly',
+                                GeminiTutorMode.direct,
+                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      _QuickActionChip(
+                        label: 'สร้างตัวอย่าง',
+                        icon: Icons.auto_stories_outlined,
+                        isLoading: _sending,
+                        onTap: _sending
+                            ? null
+                            : () => _sendQuickAction(
+                                'Give me example sentences',
+                                GeminiTutorMode.direct,
+                              ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              // Text Composer
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const ValueKey<String>('ai-tutor-mic'),
+                      tooltip: _isListening ? 'หยุดฟัง' : 'พูดภาษาอังกฤษ',
+                      onPressed: _sending || _startingSpeech
+                          ? null
+                          : _toggleMicListening,
+                      icon: Icon(_isListening ? Icons.stop : Icons.mic_none),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey<String>('ai-tutor-input'),
+                        controller: _inputController,
+                        enabled: !_sending,
+                        maxLength: 500,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText: 'ข้อความถึง AI',
+                          hintText: 'พิมพ์ภาษาอังกฤษ...',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          filled: true,
+                          fillColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerLowest,
+                          counterText: '',
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
+                        onSubmitted: (_) => _sendMessage(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.filled(
+                      key: const ValueKey<String>('ai-tutor-send'),
+                      tooltip: 'ส่ง',
+                      onPressed: _sending ? null : () => _sendMessage(),
+                      icon: const Icon(Icons.send_rounded, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -966,32 +1319,70 @@ class _AiTutorScreenState extends State<AiTutorScreen>
 
   String _geminiFailureText(GeminiFailureCode code) => switch (code) {
     GeminiFailureCode.missingKey =>
-      'ยังไม่ได้ตั้งค่าผู้ช่วย AI กรุณาเปิดหน้าตั้งค่า',
+      '🔑 ยังไม่ได้ตั้งค่าผู้ช่วย กดไอคอนตั้งค่าด้านบนเพื่อเริ่มใช้งาน',
     GeminiFailureCode.consentRequired =>
-      'ยังไม่ได้ยินยอมใช้ผู้ช่วย AI กรุณาเปิดหน้าตั้งค่า',
+      '✋ กรุณาเปิดการยินยอมในการตั้งค่าก่อนใช้งาน',
     GeminiFailureCode.invalidKey =>
-      'รหัสเชื่อมต่อผู้ช่วย AI ไม่ถูกต้องหรือถูกบล็อก',
-    GeminiFailureCode.quota => 'สิทธิ์การใช้งานผู้ช่วย AI เต็มแล้ว',
+      '❌ รหัสเชื่อมต่อไม่ถูกต้อง กรุณาตรวจสอบและตั้งค่าใหม่',
+    GeminiFailureCode.quota => '⏰ สิทธิ์การใช้งานเต็มแล้ว ลองใหม่ในภายหลัง',
     GeminiFailureCode.offline =>
-      'อุปกรณ์ออฟไลน์ ข้อมูลการเรียนในเครื่องยังใช้ได้',
-    GeminiFailureCode.timeout => 'ผู้ช่วย AI ตอบกลับช้าเกินกำหนด กรุณาลองใหม่',
+      '📡 อุปกรณ์ออฟไลน์ คุณยังฝึกคำศัพท์ในเครื่องได้ตามปกติ',
+    GeminiFailureCode.timeout => '⏱️ ผู้ช่วยตอบช้าเกินไป กรุณาลองใหม่อีกครั้ง',
     GeminiFailureCode.providerUnavailable =>
-      'ผู้ช่วย AI ไม่พร้อมใช้งานชั่วคราว ข้อมูลในเครื่องไม่ได้รับผลกระทบ',
-    GeminiFailureCode.malformedResponse => 'ผู้ช่วย AI ส่งคำตอบที่อ่านไม่ได้',
-    GeminiFailureCode.blocked => 'คำขอถูกระบบความปลอดภัยปฏิเสธ',
-    GeminiFailureCode.cancelled => 'ยกเลิกคำขอแล้ว',
-    GeminiFailureCode.validation => 'ข้อความไม่ถูกต้องหรือยาวเกินกำหนด',
+      '⚠️ ผู้ช่วยไม่พร้อมใช้งานชั่วคราว ข้อมูลในเครื่องปลอดภัย',
+    GeminiFailureCode.malformedResponse =>
+      '🔧 คำตอบจากผู้ช่วยผิดพลาด กรุณาลองใหม่',
+    GeminiFailureCode.blocked =>
+      '🛡️ คำขอถูกระบบความปลอดภัยปฏิเสธ ลองถามด้วยวิธีอื่น',
+    GeminiFailureCode.cancelled => '↩️ ยกเลิกคำขอแล้ว',
+    GeminiFailureCode.validation =>
+      '⚠️ ข้อความไม่ถูกต้องหรือยาวเกิน 500 ตัวอักษร',
     GeminiFailureCode.secureStorage =>
-      'ที่จัดเก็บรหัสเชื่อมต่อแบบปลอดภัยไม่พร้อมใช้งาน',
+      '🔒 ที่จัดเก็บข้อมูลปลอดภัยไม่พร้อมใช้งาน',
   };
 
   String _speechFailureText(SpeechFailureCode code) => switch (code) {
-    SpeechFailureCode.permissionDenied => 'ไม่ได้รับสิทธิ์ใช้ไมโครโฟน',
+    SpeechFailureCode.permissionDenied => '🎤 ไม่ได้รับสิทธิ์ใช้ไมโครโฟน',
     SpeechFailureCode.permissionPermanentlyDenied =>
-      'สิทธิ์ไมโครโฟนถูกปิดถาวร กรุณาเปิดจากการตั้งค่าระบบ',
-    SpeechFailureCode.noMatch => 'ไม่ได้ยินคำพูดที่ชัดเจน กรุณาลองอีกครั้ง',
-    SpeechFailureCode.cancelled => 'ยกเลิกการฟังแล้ว',
+      '🔒 สิทธิ์ไมโครโฟนถูกปิดถาวร กรุณาเปิดจากการตั้งค่าระบบ',
+    SpeechFailureCode.noMatch =>
+      '👂 ไม่ได้ยินคำพูดที่ชัดเจน ลองพูดใหม่อีกครั้ง',
+    SpeechFailureCode.cancelled => '↩️ ยกเลิกการฟังแล้ว',
     SpeechFailureCode.unavailable ||
-    SpeechFailureCode.engine => 'ระบบรู้จำเสียงไม่พร้อมใช้งาน',
+    SpeechFailureCode.engine => '⚠️ ระบบรู้จำเสียงไม่พร้อมใช้งาน',
   };
+}
+
+/// Quick Action Chip widget for Codex Advisor (Card R4)
+class _QuickActionChip extends StatelessWidget {
+  const _QuickActionChip({
+    required this.label,
+    required this.icon,
+    this.onTap,
+    this.isLoading = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: isLoading
+          ? SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            )
+          : Icon(icon, size: 18),
+      label: Text(label),
+      onPressed: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    );
+  }
 }
