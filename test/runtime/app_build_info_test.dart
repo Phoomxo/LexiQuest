@@ -62,7 +62,7 @@ void main() {
       'fromEnvironment defaults to pubspec version and a development id',
       () {
         const info = AppBuildInfo.fromEnvironment();
-        expect(info.version, '1.0.0+43');
+        expect(info.version, '1.0.0+44');
         expect(info.buildId, 'development');
       },
     );
