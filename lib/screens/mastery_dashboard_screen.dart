@@ -1291,12 +1291,17 @@ class _RetentionCardState extends State<_RetentionCard> {
                     ),
                   ),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('วันนี้ ${(curve.samples.first * 100).round()}%'),
-                    Text('30 วัน ${(curve.samples.last * 100).round()}%'),
-                  ],
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text('วันนี้ ${(curve.samples.first * 100).round()}%'),
+                      Text('30 วัน ${(curve.samples.last * 100).round()}%'),
+                    ],
+                  ),
                 ),
               ],
             ],
