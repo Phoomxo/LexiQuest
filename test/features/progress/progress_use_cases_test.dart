@@ -13,6 +13,75 @@ import 'package:vocab_learning_app/features/progress/domain/progress_models.dart
 
 void main() {
   test(
+    'retention preview reads active owner stability and excludes removed and future words',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      await _seedCompletedHistory(database);
+      final now = DateTime.utc(2026, 11, 25);
+      final query = DriftProgressQueries(database);
+      await database
+          .into(database.srsStates)
+          .insert(
+            SrsStatesCompanion.insert(
+              id: 'curve-a',
+              ownerId: 'owner-a',
+              wordId: 'word-a',
+              stability: const Value(5),
+              lastReviewAtUtcMs: Value(now.millisecondsSinceEpoch),
+              dueAtUtcMs: now
+                  .add(const Duration(days: 5))
+                  .millisecondsSinceEpoch,
+              algorithmVersion: 2,
+            ),
+          );
+      final useCases = ProgressUseCases(
+        owners: _MutableOwners('owner-a'),
+        queries: query,
+        nowUtc: () => now,
+      );
+      final curve = await useCases.loadRetentionProjection('owner-a');
+      expect(curve.wordCount, 1);
+      expect(curve.samples.first, 1);
+      expect(curve.samples[1], closeTo(.9, .0001));
+      expect(curve.samples.last, lessThan(curve.samples[1]));
+      expect(
+        (await query.readRetentionProjection(
+          'owner-a',
+          now.subtract(const Duration(days: 1)),
+        )).samples,
+        isEmpty,
+      );
+      await expectLater(
+        useCases.loadRetentionProjection('owner-b'),
+        throwsStateError,
+      );
+      expect(
+        (await query.readRetentionProjection('owner-b', now)).samples,
+        isEmpty,
+      );
+      final state = database.update(database.srsStates)
+        ..where((row) => row.id.equals('curve-a'));
+      await state.write(const SrsStatesCompanion(lastReviewAtUtcMs: Value(-1)));
+      expect(
+        (await useCases.loadRetentionProjection('owner-a')).samples,
+        isEmpty,
+      );
+      await state.write(
+        SrsStatesCompanion(
+          lastReviewAtUtcMs: Value(now.millisecondsSinceEpoch),
+        ),
+      );
+      await (database.update(database.vocabularyCategories)
+            ..where((row) => row.id.equals('category-a')))
+          .write(const VocabularyCategoriesCompanion(isDeleted: Value(true)));
+      expect(
+        (await useCases.loadRetentionProjection('owner-a')).samples,
+        isEmpty,
+      );
+    },
+  );
+  test(
     'database health reports actual application tables and integrity',
     () async {
       final database = AppDatabase(NativeDatabase.memory());

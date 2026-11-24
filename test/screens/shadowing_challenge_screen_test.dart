@@ -1,5 +1,13 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value, DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:vocab_learning_app/data/local/app_database.dart' as db;
+import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
+import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
+import 'package:vocab_learning_app/runtime/app_dependencies.dart';
+import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
+import 'package:vocab_learning_app/services/guest_session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +26,158 @@ import 'package:vocab_learning_app/features/learning/domain/learning_repository.
 import 'package:vocab_learning_app/runtime/app_build_info.dart';
 
 void main() {
+  testWidgets(
+    'an owned final recognition persists once in Drift and switching owners clears the idle transcript',
+    (tester) async {
+      final database = db.AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      final clock = DateTime.utc(2026, 10, 21);
+      final owners = DriftLocalOwnerRepository(
+        database,
+        generateId: () => 'synthetic-voice-a',
+        nowUtc: () => clock,
+      );
+      var nextId = 0;
+      final gateway = _FakeSpeechGateway()..emitResult = false;
+      final learning = LearningUseCases(
+        owners: owners,
+        repository: DriftLearningRepository(database),
+        generateId: () => 'synthetic-voice-${++nextId}',
+        nowUtc: () => clock,
+        buildInfo: const AppBuildInfo(version: 'test', buildId: 'test'),
+      );
+      Future<void> until(bool Function() ready) async {
+        for (var i = 0; i < 120 && !ready(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        expect(ready(), isTrue);
+      }
+
+      try {
+        final ownerId = await tester.runAsync(() async {
+          final owner = await owners.getOrCreateActiveOwner();
+          await database
+              .into(database.vocabularyCategories)
+              .insert(
+                db.VocabularyCategoriesCompanion.insert(
+                  id: 'animals',
+                  ownerId: owner.id,
+                  name: 'Animals',
+                  normalizedName: 'animals',
+                  createdAtUtcMs: 1,
+                  updatedAtUtcMs: 1,
+                ),
+              );
+          await database
+              .into(database.vocabularyWords)
+              .insert(
+                db.VocabularyWordsCompanion.insert(
+                  id: 'cat-id',
+                  ownerId: owner.id,
+                  categoryId: 'animals',
+                  spelling: 'cat',
+                  normalizedSpelling: 'cat',
+                  meaning: 'แมว',
+                  normalizedMeaning: 'แมว',
+                  partOfSpeech: 'noun',
+                  createdAtUtcMs: 1,
+                  updatedAtUtcMs: 1,
+                ),
+              );
+          return owner.id;
+        });
+        await tester.pumpWidget(
+          AppDependenciesScope(
+            dependencies: AppDependencies(
+              runtimeStatus: const AppRuntimeStatus(
+                localData: RuntimeAvailability.ready,
+                firebase: RuntimeAvailability.unavailable,
+                supabase: RuntimeAvailability.unavailable,
+                backends: RuntimeAvailability.unavailable,
+              ),
+              config: null,
+              guestSessionService: _UnusedGuest(),
+              database: database,
+              localOwners: owners,
+              learning: learning,
+            ),
+            child: MaterialApp(
+              home: ShadowingChallengeScreen(
+                voice: VoiceUseCases(_FakeVoice()),
+                speechPractice: SpeechPracticeUseCases(gateway),
+              ),
+            ),
+          ),
+        );
+        await until(() => find.text('cat').evaluate().isNotEmpty);
+        await tester.tap(find.byKey(const ValueKey('shadowing-listen-button')));
+        await tester.pumpAndSettle();
+        final callback = gateway.onEvent!;
+        callback(_event('cat'));
+        callback(_event('cat'));
+        final result = database
+            .select(database.learningSessions)
+            .watch()
+            .firstWhere((rows) => rows.any((r) => r.state == 'completed'));
+        var acknowledged = false;
+        unawaited(result.then((_) => acknowledged = true));
+        await until(() => acknowledged);
+        final saved = await tester.runAsync(
+          () => database.select(database.answerAttempts).getSingle(),
+        );
+        expect(saved!.ownerId, ownerId);
+        expect(saved.wordId, 'cat-id');
+        expect(saved.promptMode, 'shadowing');
+        expect(saved.isCorrect, isTrue);
+        final srs = await tester.runAsync(
+          () => database.select(database.srsStates).getSingle(),
+        );
+        expect(srs!.wordId, 'cat-id');
+        await tester.runAsync(
+          () => database.transaction(() async {
+            await database
+                .update(database.localOwners)
+                .write(const db.LocalOwnersCompanion(isActive: Value(false)));
+            await database
+                .into(database.localOwners)
+                .insert(
+                  db.LocalOwnersCompanion.insert(
+                    id: 'synthetic-voice-b',
+                    createdAtUtcMs: 2,
+                  ),
+                );
+          }),
+        );
+        await until(
+          () => find
+              .text('ผู้เรียนเปลี่ยนแล้ว กรุณากลับไปเลือกกิจกรรม')
+              .evaluate()
+              .isNotEmpty,
+        );
+        callback(_event('another learner'));
+        await tester.pump();
+        expect(find.text('cat'), findsNothing);
+        expect(find.textContaining('ข้อความที่ได้ยิน'), findsNothing);
+        expect(
+          await tester.runAsync(
+            () => database.select(database.answerAttempts).get(),
+          ),
+          hasLength(1),
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await tester.runAsync(database.close);
+      }
+    },
+  );
   testWidgets('permanent microphone denial is announced and opens recovery', (
     tester,
   ) async {
@@ -79,8 +239,15 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('ความเหมือนของข้อความ: 100%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shadowing-waveform')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shadowing-radar')), findsOneWidget);
+    expect(find.text('คำเป้าหมายที่ระบบฟังได้: 100%'), findsOneWidget);
     expect(
-      find.textContaining('ยังไม่ได้วัดระดับเสียงหรือหน่วยเสียง'),
+      find.text('อุปกรณ์ไม่ได้ส่งค่าความมั่นใจของระบบรู้จำเสียง'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('ยังไม่ได้ประเมินเสียงสูงต่ำหรือการออกเสียงรายหน่วย'),
       findsOneWidget,
     );
     expect(
@@ -228,6 +395,60 @@ void main() {
     },
   );
 
+  for (final loseFinish in [false, true]) {
+    testWidgets(
+      'an ambiguous shadowing acknowledgement reuses the original evidence, finish=$loseFinish',
+      (tester) async {
+        final repository = _RecordingLearningRepository()
+          ..loseAnswer = !loseFinish
+          ..loseFinish = loseFinish;
+        final gateway = _FakeSpeechGateway();
+        var id = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ShadowingChallengeScreen(
+              speechPractice: SpeechPracticeUseCases(gateway),
+              voice: VoiceUseCases(_FakeVoice()),
+              learning: LearningUseCases(
+                owners: _Owners(),
+                repository: repository,
+                generateId: () => 'shadow-${++id}',
+                nowUtc: () => DateTime.utc(2026),
+                buildInfo: const AppBuildInfo(version: 'test', buildId: 'test'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('shadowing-listen-button')));
+        await tester.pumpAndSettle();
+        final retry = find.text('ลองบันทึกผลเดิมอีกครั้ง');
+        await tester.scrollUntilVisible(retry, 180);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(find.text('ลองบันทึกผลเดิมอีกครั้ง'), findsNothing);
+        expect(gateway.startCalls, 1);
+        expect(repository.answers.length, loseFinish ? 1 : 2);
+        expect(
+          repository.answers
+              .map(
+                (entry) => (
+                  entry.id,
+                  entry.wordId,
+                  entry.ownerId,
+                  entry.occurredAtUtc,
+                  entry.isCorrect,
+                  entry.providerProvenance,
+                ),
+              )
+              .toSet(),
+          hasLength(1),
+        );
+        expect(repository.finishes, loseFinish ? 2 : 1);
+      },
+    );
+  }
+
   testWidgets(
     'final during start does not restore a completed listening state',
     (tester) async {
@@ -314,6 +535,8 @@ SpeechRecognitionEvent _event(String text, {bool isFinal = true}) =>
       locale: 'en-US',
     );
 
+final class _UnusedGuest extends Fake implements GuestSessionService {}
+
 final class _Owners implements LocalOwnerRepository {
   @override
   Future<LocalOwner> getOrCreateActiveOwner() async =>
@@ -324,6 +547,8 @@ final class _Owners implements LocalOwnerRepository {
 }
 
 final class _RecordingLearningRepository implements LearningRepository {
+  bool loseAnswer = false;
+  bool loseFinish = false;
   final answers = <RecordAnswerCommand>[];
   int finishes = 0;
   @override
@@ -348,6 +573,10 @@ final class _RecordingLearningRepository implements LearningRepository {
   @override
   Future<AnswerRecordResult> recordAnswer(RecordAnswerCommand command) async {
     answers.add(command);
+    if (loseAnswer) {
+      loseAnswer = false;
+      throw StateError('synthetic lost answer acknowledgement');
+    }
     return const AnswerRecordResult(
       inserted: true,
       srs: SrsSnapshot(
@@ -370,6 +599,10 @@ final class _RecordingLearningRepository implements LearningRepository {
     required DateTime endedAtUtc,
   }) async {
     finishes += 1;
+    if (loseFinish) {
+      loseFinish = false;
+      throw StateError('synthetic lost finish acknowledgement');
+    }
     return LearningSessionSummary(
       id: sessionId,
       state: 'completed',
@@ -383,7 +616,8 @@ final class _RecordingLearningRepository implements LearningRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-final class _FakeSpeechGateway implements SpeechRecognitionGateway {
+final class _FakeSpeechGateway
+    implements SpeechRecognitionGateway, SpeechSoundLevelGateway {
   int cancelCalls = 0;
   int startCalls = 0;
   bool emitResult = true;
@@ -411,6 +645,17 @@ final class _FakeSpeechGateway implements SpeechRecognitionGateway {
   Future<MediaPermissionState> requestPermission() async {
     await permissionGate?.future;
     return permission;
+  }
+
+  @override
+  Future<void> startWithSoundLevels({
+    required String locale,
+    required SpeechEventCallback onEvent,
+    required void Function(double level) onLevel,
+  }) {
+    onLevel(2);
+    onLevel(9);
+    return start(locale: locale, onEvent: onEvent);
   }
 
   @override

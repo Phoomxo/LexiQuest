@@ -18,6 +18,22 @@ final class ProgressUseCases {
   Future<LocalDatabaseHealth> readDatabaseHealth() =>
       queries.readDatabaseHealth();
 
+  Future<RetentionProjection> loadRetentionProjection(
+    String expectedOwnerId,
+  ) async {
+    if ((await owners.getOrCreateActiveOwner()).id != expectedOwnerId) {
+      throw StateError('progress owner changed');
+    }
+    final curve = await queries.readRetentionProjection(
+      expectedOwnerId,
+      nowUtc(),
+    );
+    if ((await owners.getOrCreateActiveOwner()).id != expectedOwnerId) {
+      throw StateError('progress owner changed');
+    }
+    return curve;
+  }
+
   Future<ProgressSnapshot> load() async {
     final owner = await owners.getOrCreateActiveOwner();
     final now = nowUtc();

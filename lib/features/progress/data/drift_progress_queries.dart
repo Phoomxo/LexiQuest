@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drift/drift.dart';
 
 import '../../../data/local/app_database.dart';
@@ -23,6 +25,52 @@ final class DriftProgressQueries {
   final DriftStreakRepository? streakRepository;
   final DriftQuestProgressReader? questReader;
   final bool Function()? questVisible;
+
+  Future<RetentionProjection> readRetentionProjection(
+    String ownerId,
+    DateTime now,
+  ) async {
+    if (!now.isUtc) throw ArgumentError.value(now, 'now', 'must be UTC');
+    final rows = await database
+        .customSelect(
+          '''SELECT s.stability, s.last_review_at_utc_ms FROM srs_states s
+         JOIN vocabulary_words w ON w.id=s.word_id AND w.owner_id=s.owner_id
+         JOIN vocabulary_categories c ON c.id=w.category_id AND c.owner_id=w.owner_id
+         WHERE s.owner_id=? AND w.is_deleted=0 AND c.is_deleted=0
+           AND s.last_review_at_utc_ms BETWEEN 0 AND ? AND s.stability > 0''',
+          variables: [
+            Variable<String>(ownerId),
+            Variable<int>(now.millisecondsSinceEpoch),
+          ],
+          readsFrom: {
+            database.srsStates,
+            database.vocabularyWords,
+            database.vocabularyCategories,
+          },
+        )
+        .get();
+    final sums = List<double>.filled(7, 0);
+    var count = 0;
+    for (final row in rows) {
+      final stability = row.read<double>('stability');
+      if (!stability.isFinite) continue;
+      final age =
+          (now.millisecondsSinceEpoch -
+              row.read<int>('last_review_at_utc_ms')) /
+          Duration.millisecondsPerDay;
+      // The illustrative power curve has R(0)=1 and R(stability)=0.9.
+      for (var i = 0; i < sums.length; i++) {
+        sums[i] += 1 / math.sqrt(1 + 19 / 81 * (age + i * 5) / stability);
+      }
+      count++;
+    }
+    return (
+      wordCount: count,
+      samples: count == 0
+          ? const <double>[]
+          : List<double>.unmodifiable(sums.map((sum) => sum / count)),
+    );
+  }
 
   Future<LocalDatabaseHealth>
   readDatabaseHealth() => database.transaction(() async {
@@ -564,7 +612,8 @@ final class DriftProgressQueries {
       )''';
 
   static const _hasScoredHistory =
-      "(s.activity_type NOT IN ('arcadeBossSpelling','arcadeCrossword') AND "
+      "(s.activity_type NOT IN ('arcadeBossSpelling','arcadeCrossword',"
+      "'dictationPractice','dictationPracticeWithHelp') AND "
       "(s.activity_type <> 'reviewLadder' OR s.score IS NOT NULL))";
 
   static const _eligibleAttempt = '''

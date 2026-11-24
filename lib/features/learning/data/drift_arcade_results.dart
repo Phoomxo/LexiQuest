@@ -8,23 +8,30 @@ mixin _DriftArcadeResults implements ArcadeResultRepository {
   Future<ArcadeResult?> readLatestArcadeResult({
     required String ownerId,
     required ArcadeGame game,
+    String? attemptPrefix,
   }) => database.transaction(() async {
     await _requireActiveOwner(ownerId);
+    if (attemptPrefix != null &&
+        !RegExp(r'^[a-f0-9]{64}-$').hasMatch(attemptPrefix)) {
+      throw ArgumentError.value(attemptPrefix, 'attemptPrefix');
+    }
     final table = database.learningSessions;
-    final row =
-        await (database.select(table)
-              ..where(
-                (row) =>
-                    row.ownerId.equals(ownerId) &
-                    row.activityType.equals(game.activityType) &
-                    row.state.equals('completed'),
-              )
-              ..orderBy([
-                (row) => OrderingTerm.desc(row.endedAtUtcMs),
-                (row) => OrderingTerm.desc(row.id),
-              ])
-              ..limit(1))
-            .getSingleOrNull();
+    final query = database.select(table)
+      ..where(
+        (row) =>
+            row.ownerId.equals(ownerId) &
+            row.activityType.equals(game.activityType) &
+            row.state.equals('completed'),
+      )
+      ..orderBy([
+        (row) => OrderingTerm.desc(row.endedAtUtcMs),
+        (row) => OrderingTerm.desc(row.id),
+      ])
+      ..limit(1);
+    if (attemptPrefix != null) {
+      query.where((row) => row.id.like('arcade:$attemptPrefix%'));
+    }
+    final row = await query.getSingleOrNull();
     return row == null ? null : _decodeArcade(row, game);
   });
 

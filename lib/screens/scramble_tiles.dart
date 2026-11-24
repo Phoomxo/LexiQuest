@@ -39,11 +39,19 @@ class ScrambleTiles extends StatelessWidget {
     final theme = Theme.of(context);
     final tileStyle = FilledButton.styleFrom(
       minimumSize: const Size(48, 48),
+      elevation: 2,
+      backgroundColor: theme.colorScheme.surface,
+      foregroundColor: theme.colorScheme.primary,
+      side: BorderSide(color: theme.colorScheme.primary),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       disabledForegroundColor: theme.colorScheme.onSurface,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
     final optionStyle = OutlinedButton.styleFrom(
       minimumSize: const Size(48, 48),
+      elevation: 2,
+      backgroundColor: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       disabledForegroundColor: theme.colorScheme.onSurface,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
@@ -51,31 +59,59 @@ class ScrambleTiles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$unitที่เรียงไว้', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        if (order.isEmpty)
-          Text('เลือก$unitจากด้านล่าง')
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (position, index) in order.indexed)
-                FilledButton.tonal(
-                  key: ValueKey('scramble-selected-$index'),
-                  style: tileStyle,
-                  onPressed: canEdit
-                      ? () => _change(order.where((chosen) => chosen != index))
+              Text('$unitที่เรียงไว้', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              if (order.isEmpty)
+                Text('เลือก$unitจากด้านล่าง')
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (position, index) in order.indexed)
+                      FilledButton.tonal(
+                        key: ValueKey('scramble-selected-$index'),
+                        style: tileStyle,
+                        onPressed: canEdit
+                            ? () => _change(
+                                order.where((chosen) => chosen != index),
+                              )
+                            : null,
+                        child: Text(
+                          tokens[index],
+                          semanticsLabel: canEdit
+                              ? 'เอา$unit ${tokens[index]} ลำดับที่ ${position + 1} ออก'
+                              : '$unit ${tokens[index]} ลำดับที่ ${position + 1}',
+                        ),
+                      ),
+                  ],
+                ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: canUndo
+                      ? () => _change(order.take(order.length - 1))
                       : null,
-                  child: Text(
-                    tokens[index],
-                    semanticsLabel: canEdit
-                        ? 'เอา$unit ${tokens[index]} ลำดับที่ ${position + 1} ออก'
-                        : '$unit ${tokens[index]} ลำดับที่ ${position + 1}',
+                  icon: const Icon(Icons.undo),
+                  label: Text(
+                    isSentence ? 'เอาคำล่าสุดออก' : 'เอาตัวล่าสุดออก',
                   ),
                 ),
+              ),
             ],
           ),
+        ),
         if (!complete) ...[
           const SizedBox(height: 16),
           Text('$unitที่เหลือ', style: theme.textTheme.titleSmall),
@@ -108,12 +144,6 @@ class ScrambleTiles extends StatelessWidget {
             FilledButton(
               onPressed: complete && canEdit ? onCheck : null,
               child: const Text('ตรวจคำตอบ'),
-            ),
-            OutlinedButton(
-              onPressed: canUndo
-                  ? () => _change(order.take(order.length - 1))
-                  : null,
-              child: Text(isSentence ? 'เอาคำล่าสุดออก' : 'เอาตัวล่าสุดออก'),
             ),
             TextButton(
               onPressed: canUndo ? () => _change(const []) : null,

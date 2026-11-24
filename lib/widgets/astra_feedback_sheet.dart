@@ -370,22 +370,76 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              const Center(
+                child: SizedBox(width: 36, child: Divider(thickness: 4)),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'ตอบไม่ถูกต้อง',
+                style: TextStyle(
+                  color: M3Theme.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               Text(
                 '${sheet.headline} · ${sheet.targetWord}',
                 style: Theme.of(sheetContext).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              Text(sheet.explanation),
-              for (final item in sheet.collocations)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    item.isCorrect ? Icons.check : Icons.close,
-                    color: item.isCorrect ? M3Theme.mastery : M3Theme.error,
-                  ),
-                  title: Text(item.phrase),
-                  subtitle: Text(item.note),
-                ),
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final usePair =
+                      bounds.maxWidth >=
+                      MediaQuery.textScalerOf(context).scale(250);
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final item in [
+                        ...sheet.collocations.where((i) => !i.isCorrect),
+                        ...sheet.collocations.where((i) => i.isCorrect),
+                      ])
+                        Container(
+                          width: usePair
+                              ? (bounds.maxWidth - 8) / 2
+                              : bounds.maxWidth,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color:
+                                (item.isCorrect
+                                        ? M3Theme.mastery
+                                        : M3Theme.error)
+                                    .withValues(alpha: .08),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                item.isCorrect ? Icons.check : Icons.close,
+                                color: item.isCorrect
+                                    ? M3Theme.mastery
+                                    : M3Theme.error,
+                              ),
+                              Text(
+                                item.note,
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
+                              Text(
+                                item.phrase,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(sheet.explanation),
+              ),
               FilledButton(
                 onPressed: () => Navigator.pop(sheetContext),
                 child: const Text('กลับไปฝึกต่อ'),

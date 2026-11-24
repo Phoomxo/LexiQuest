@@ -108,7 +108,7 @@ void main() {
         expect(progress.totalXp, 0);
         expect(
           await database.select(database.learningSessions).get(),
-          hasLength(3),
+          hasLength(ArcadeGame.values.length + 1),
         );
         expect(await database.select(database.answerAttempts).get(), isEmpty);
         expect(await database.select(database.srsStates).get(), isEmpty);
@@ -121,7 +121,10 @@ void main() {
         final snapshot = await snapshots.build(ownerId: owner);
         final export =
             jsonDecode(utf8.decode(snapshot.bytes)) as Map<String, dynamic>;
-        expect(export['data']['learning_sessions'], hasLength(3));
+        expect(
+          export['data']['learning_sessions'],
+          hasLength(ArcadeGame.values.length + 1),
+        );
         final foreign = await snapshots.build(ownerId: 'other');
         expect(
           jsonDecode(utf8.decode(foreign.bytes))['data']['learning_sessions'],

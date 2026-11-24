@@ -99,6 +99,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final inputFinder = find.byType(TextField);
+    expect(inputFinder, findsOneWidget);
+    final firstTile = find.byKey(const ValueKey('dictation-letter-0'));
+    final lastTile = find.byKey(const ValueKey('dictation-letter-7'));
+    expect(tester.getTopLeft(firstTile).dy, tester.getTopLeft(lastTile).dy);
+    expect(
+      tester.getTopLeft(firstTile).dx,
+      lessThan(tester.getTopLeft(lastTile).dx),
+    );
     await tester.enterText(inputFinder, 'elephant');
     await tester.tap(find.text('ตรวจคำตอบ'));
     await tester.pumpAndSettle();

@@ -120,8 +120,18 @@ class _CategoriesPageState extends State<CategoriesPage> {
     final ownerId = _ownerId;
     final learning = _dependencies?.learning;
     final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final compact = MediaQuery.sizeOf(context).width < 360;
     final addWord = useCases == null
         ? null
+        : compact && !largeText
+        ? IconButton.filled(
+            key: const ValueKey('library-add-word'),
+            tooltip: 'เพิ่มคำ',
+            onPressed: _choosingDestination
+                ? null
+                : () => _chooseDestination(context, useCases),
+            icon: const Icon(Icons.add),
+          )
         : FilledButton.icon(
             key: const ValueKey('library-add-word'),
             style: FilledButton.styleFrom(
@@ -140,19 +150,28 @@ class _CategoriesPageState extends State<CategoriesPage> {
             icon: const Icon(Icons.add),
             label: Text(_choosingDestination ? 'กำลังเปิด…' : 'เพิ่มคำ'),
           );
+    final title = Text(
+      'คลังคำศัพท์',
+      maxLines: compact && !largeText ? 1 : 2,
+      softWrap: !compact || largeText,
+      style:
+          (compact
+                  ? Theme.of(context).textTheme.titleLarge
+                  : Theme.of(context).textTheme.headlineLarge)
+              ?.copyWith(fontWeight: FontWeight.w700),
+    );
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.rootAppBarToolbarHeight(context),
         centerTitle: false,
-        titleSpacing: 24,
-        title: Text(
-          'คลังคำศัพท์',
-          maxLines: 2,
-          softWrap: true,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        titleSpacing: compact ? 12 : 24,
+        title: compact && !largeText
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: title,
+              )
+            : title,
         actions: [
           if (!largeText && addWord != null)
             Padding(padding: const EdgeInsets.only(right: 8), child: addWord),
@@ -256,6 +275,24 @@ class _CategoriesPageState extends State<CategoriesPage> {
                                   : 'เลือกระดับภาษา · $_cefrLevel',
                             ),
                           ),
+                          if (!largeText)
+                            for (final level in CefrLevel.values)
+                              if (level != CefrLevel.unknown)
+                                FilterChip(
+                                  key: ValueKey('library-chip-${level.name}'),
+                                  label: Text(
+                                    'CEFR ${level.name.toUpperCase()}',
+                                  ),
+                                  tooltip:
+                                      'กรองระดับ CEFR ${level.name.toUpperCase()}',
+                                  selected:
+                                      _cefrLevel == level.name.toUpperCase(),
+                                  onSelected: (value) => _setLevel(
+                                    useCases,
+                                    libraryContext,
+                                    value ? level.name.toUpperCase() : null,
+                                  ),
+                                ),
                           if (_cefrLevel != null)
                             TextButton(
                               onPressed: () =>

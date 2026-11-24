@@ -632,6 +632,16 @@ class _DashboardBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (AppDependenciesScope.maybeOf(context)?.progress
+            case final source?) ...[
+          if (progress.ownerId case final ownerId?)
+            _RetentionCard(
+              key: ObjectKey(progress),
+              source: source,
+              ownerId: ownerId,
+            ),
+          _DatabaseHealthCard(key: ObjectKey(source), source: source),
+        ],
         if (showMotivation && progress.learningDays != null)
           _LearningWeek(
             progress.learningDays!,
@@ -697,8 +707,6 @@ class _DashboardBody extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 24),
-        if (AppDependenciesScope.maybeOf(context)?.progress case final source?)
-          _DatabaseHealthCard(key: ObjectKey(source), source: source),
         Text('ประวัติการฝึก', style: Theme.of(context).textTheme.titleLarge),
         if (progress.recentSessions.isEmpty)
           const Padding(
@@ -1225,6 +1233,119 @@ Widget _sampleChartButton(BuildContext context) => TextButton(
   ),
   child: const Text('ดูตัวอย่างกราฟ'),
 );
+
+class _RetentionCard extends StatefulWidget {
+  const _RetentionCard({
+    super.key,
+    required this.source,
+    required this.ownerId,
+  });
+  final ProgressUseCases source;
+  final String ownerId;
+
+  @override
+  State<_RetentionCard> createState() => _RetentionCardState();
+}
+
+class _RetentionCardState extends State<_RetentionCard> {
+  late final _curve = widget.source.loadRetentionProjection(widget.ownerId);
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: FutureBuilder<RetentionProjection>(
+        future: _curve,
+        builder: (context, snapshot) {
+          final curve = snapshot.data;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'เส้นโค้งความจำจำลอง',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              if (curve == null || curve.wordCount == 0)
+                Text(
+                  snapshot.hasError
+                      ? 'อ่านกำหนดทบทวนไม่สำเร็จ'
+                      : curve == null
+                      ? 'กำลังอ่านกำหนดทบทวน'
+                      : 'ยังไม่มีคำที่ทบทวนสำหรับจำลอง',
+                )
+              else ...[
+                Text(
+                  'แบบจำลองจากช่วงทบทวนของ ${curve.wordCount} คำ หากไม่มีการทบทวนเพิ่ม',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Semantics(
+                  label:
+                      'แบบจำลอง วันนี้ ${(curve.samples.first * 100).round()} เปอร์เซ็นต์ ใน 30 วัน ${(curve.samples.last * 100).round()} เปอร์เซ็นต์',
+                  child: SizedBox(
+                    height: 68,
+                    width: double.infinity,
+                    child: CustomPaint(
+                      painter: _RetentionPainter(curve.samples),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('วันนี้ ${(curve.samples.first * 100).round()}%'),
+                    Text('30 วัน ${(curve.samples.last * 100).round()}%'),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _RetentionPainter extends CustomPainter {
+  const _RetentionPainter(this.samples);
+  final List<double> samples;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final baseline = size.height - 2;
+    final line = Path();
+    for (var i = 0; i < samples.length; i++) {
+      final x = 2 + i * (size.width - 4) / (samples.length - 1);
+      final y = baseline - samples[i] * (baseline - 2);
+      if (i == 0) {
+        line.moveTo(x, y);
+      } else {
+        line.lineTo(x, y);
+      }
+    }
+    final fill = Path.from(line)
+      ..lineTo(size.width - 2, baseline)
+      ..lineTo(2, baseline)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()..color = M3Theme.mastery.withValues(alpha: .1),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = M3Theme.mastery
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RetentionPainter oldDelegate) =>
+      samples != oldDelegate.samples;
+}
 
 class _DatabaseHealthCard extends StatefulWidget {
   const _DatabaseHealthCard({super.key, required this.source});

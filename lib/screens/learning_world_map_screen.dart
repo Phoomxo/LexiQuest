@@ -741,6 +741,7 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
         key: const ValueKey('world-map-chest-node'),
         faceKey: const ValueKey('world-map-face:chest'),
         alignment: _trailAlignments[_chestPosition],
+        chest: true,
         title: 'หีบรางวัลภารกิจ',
         status: canClaim
             ? 'มีรางวัลพร้อมรับ'
@@ -888,6 +889,7 @@ class _TrailTarget extends StatefulWidget {
     required this.onTap,
     this.spotlight = false,
     this.showChevron = false,
+    this.chest = false,
     this.expanded,
   });
 
@@ -901,6 +903,7 @@ class _TrailTarget extends StatefulWidget {
   final VoidCallback? onTap;
   final bool spotlight;
   final bool showChevron;
+  final bool chest;
   final bool? expanded;
 
   @override
@@ -938,9 +941,12 @@ class _TrailTargetState extends State<_TrailTarget> {
               children: [
                 Align(
                   alignment: Alignment(widget.alignment, 0),
-                  child: SizedBox.square(
+                  child: SizedBox(
                     key: widget.faceKey,
-                    dimension: _trailTargetSize,
+                    width: widget.chest
+                        ? _trailTargetSize * 1.4
+                        : _trailTargetSize,
+                    height: _trailTargetSize,
                     child: Stack(
                       children: [
                         Positioned(
@@ -950,7 +956,12 @@ class _TrailTargetState extends State<_TrailTarget> {
                           bottom: 0,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              shape: BoxShape.circle,
+                              shape: widget.chest
+                                  ? BoxShape.rectangle
+                                  : BoxShape.circle,
+                              borderRadius: widget.chest
+                                  ? BorderRadius.circular(16)
+                                  : null,
                               color: Color.lerp(
                                 widget.face,
                                 colors.shadow,
@@ -967,7 +978,12 @@ class _TrailTargetState extends State<_TrailTarget> {
                           right: 0,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              shape: BoxShape.circle,
+                              shape: widget.chest
+                                  ? BoxShape.rectangle
+                                  : BoxShape.circle,
+                              borderRadius: widget.chest
+                                  ? BorderRadius.circular(16)
+                                  : null,
                               color: widget.face,
                             ),
                             child: Center(child: widget.marker),

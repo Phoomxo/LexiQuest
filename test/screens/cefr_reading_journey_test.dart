@@ -16,6 +16,59 @@ import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 
 void main() {
+  testWidgets('explicit A1 completion reopens from the owner reading ledger', (
+    tester,
+  ) async {
+    await _withLocalGuest(tester, (database) async {
+      await _openReadingMenu(tester);
+      await _tap(tester, 'ซื้อตั๋วรถไฟ');
+      final mark = find.widgetWithText(OutlinedButton, 'บันทึกว่าอ่านจบแล้ว');
+      for (var i = 0; i < 60; i++) {
+        if (mark.evaluate().isNotEmpty &&
+            tester.widget<OutlinedButton>(mark).onPressed != null) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        if (mark.evaluate().isEmpty) {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -110));
+        }
+      }
+      expect(tester.widget<OutlinedButton>(mark).onPressed, isNotNull);
+      await _tap(tester, 'บันทึกว่าอ่านจบแล้ว');
+      final saved = await _withFrames(tester, 'article completion', () async {
+        return database
+            .select(database.readingProgressEntries)
+            .watch()
+            .firstWhere((rows) => rows.length == 1 && rows.single.isCompleted)
+            .then((rows) => rows.single);
+      });
+      expect(saved.documentId, startsWith('cefr:'));
+      expect(saved.lastPosition, 2);
+      await _back(tester);
+      await _tap(tester, 'ซื้อตั๋วรถไฟ');
+      for (
+        var i = 0;
+        i < 25 && find.text('อ่านจบแล้ว').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -150));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 8)),
+        );
+        await tester.pump();
+      }
+      expect(find.text('อ่านจบแล้ว'), findsOneWidget);
+      final events = await _withFrames(
+        tester,
+        'single explicit completion',
+        () => database.select(database.readingEvents).get(),
+      );
+      expect(events, hasLength(1));
+    });
+  });
   testWidgets('Home opens the authored reading menu at 200%', (tester) async {
     await _openHome(tester);
     await _openReadingMenu(tester);

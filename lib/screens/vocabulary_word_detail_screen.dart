@@ -116,6 +116,9 @@ class VocabularyWordDetailScreen extends StatelessWidget {
                       context,
                       'dictation',
                       (item) => DictationQuizScreen(
+                        key: ValueKey(item.localRevision),
+                        expectedOwnerId: item.ownerId,
+                        wordId: item.id,
                         targetWord: item.spelling,
                         meaning: item.meaning,
                         partOfSpeech: item.partOfSpeech,

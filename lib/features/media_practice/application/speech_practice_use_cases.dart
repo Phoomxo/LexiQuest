@@ -22,6 +22,7 @@ final class SpeechPracticeUseCases {
     required SpeechEventCallback onEvent,
     required SpeechFailureCallback onFailure,
     required void Function(String status) onStatus,
+    void Function(double level)? onLevel,
   }) {
     if (_disposed) {
       return Future.error(
@@ -46,6 +47,7 @@ final class SpeechPracticeUseCases {
           onEvent: onEvent,
           onFailure: onFailure,
           onStatus: onStatus,
+          onLevel: onLevel,
         ).whenComplete(() {
           if (identical(_startup, operation)) _startup = null;
           if (generation == _generation) _starting = false;
@@ -61,6 +63,7 @@ final class SpeechPracticeUseCases {
     required SpeechEventCallback onEvent,
     required SpeechFailureCallback onFailure,
     required void Function(String status) onStatus,
+    required void Function(double level)? onLevel,
   }) async {
     var dispatched = false;
     try {
@@ -111,18 +114,30 @@ final class SpeechPracticeUseCases {
       _stopped = false;
       _listenDispatched = true;
       dispatched = true;
-      await gateway.start(
-        locale: locale,
-        onEvent: (event) {
-          if (!accepts()) return;
-          if (event.isFinal) _acceptCallbacks = false;
-          if (event.transcript.trim().isEmpty) {
-            if (event.isFinal) onFailure(SpeechFailureCode.noMatch);
-            return;
-          }
-          onEvent(event);
-        },
-      );
+      void handleEvent(SpeechRecognitionEvent event) {
+        if (!accepts()) return;
+        if (event.isFinal) _acceptCallbacks = false;
+        if (event.transcript.trim().isEmpty) {
+          if (event.isFinal) onFailure(SpeechFailureCode.noMatch);
+          return;
+        }
+        onEvent(event);
+      }
+
+      if ((onLevel, gateway) case (
+        final callback?,
+        final SpeechSoundLevelGateway levels,
+      )) {
+        await levels.startWithSoundLevels(
+          locale: locale,
+          onEvent: handleEvent,
+          onLevel: (value) {
+            if (accepts() && !_stopped && value.isFinite) callback(value);
+          },
+        );
+      } else {
+        await gateway.start(locale: locale, onEvent: handleEvent);
+      }
       _requireCurrent(generation);
     } on Object {
       if (generation == _generation) _acceptCallbacks = false;
@@ -193,6 +208,7 @@ final class SpeechPracticeUseCases {
       target: target,
       transcript: event.transcript,
       similarityPercent: score,
+      wordCoveragePercent: _coverage(canonicalTarget, canonicalTranscript),
       isExactMatch: canonicalTarget == canonicalTranscript,
       method: 'transcript-edit-distance-v1',
       engine: event.engine,
@@ -203,6 +219,28 @@ final class SpeechPracticeUseCases {
 
   static String _canonical(String value) =>
       value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  static int _coverage(String target, String transcript) {
+    final tokens = RegExp("[a-z0-9]+(?:'[a-z]+)?");
+    final expected = tokens
+        .allMatches(target)
+        .map((match) => match[0]!)
+        .toList();
+    if (expected.isEmpty) return 0;
+    final heard = <String, int>{};
+    for (final match in tokens.allMatches(transcript)) {
+      heard.update(match[0]!, (count) => count + 1, ifAbsent: () => 1);
+    }
+    var matches = 0;
+    for (final word in expected) {
+      final count = heard[word] ?? 0;
+      if (count > 0) {
+        matches++;
+        heard[word] = count - 1;
+      }
+    }
+    return (100 * matches / expected.length).round();
+  }
 
   static int _levenshtein(String left, String right) {
     final a = left.runes.toList(growable: false);

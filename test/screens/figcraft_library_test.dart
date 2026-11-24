@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vocab_learning_app/config/m3_theme.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
 import 'package:vocab_learning_app/features/identity/domain/local_owner.dart'
@@ -36,6 +39,7 @@ import 'package:vocab_learning_app/screens/quiz_screen.dart';
 import 'package:vocab_learning_app/screens/score_screen.dart';
 import 'package:vocab_learning_app/screens/smart_audio_playlist_screen.dart';
 import 'package:vocab_learning_app/screens/vocab_list_screen.dart';
+import 'package:vocab_learning_app/screens/ai_tutor_screen.dart';
 import 'package:vocab_learning_app/screens/vocabulary_word_detail_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 import 'package:vocab_learning_app/voice/voice_models.dart';
@@ -215,6 +219,142 @@ void main() {
     await tester.runAsync(database.close);
     await tester.pump(const Duration(milliseconds: 1));
   }
+
+  testWidgets(
+    'offline tutor looks up and bookmarks a scoped library word across reopen',
+    (tester) async {
+      try {
+        await pumpLibrary(tester);
+        await tester.pumpWidget(
+          AppDependenciesScope(
+            dependencies: dependencies,
+            child: const MaterialApp(home: AiTutorScreen()),
+          ),
+        );
+        Future<void> lookup() async {
+          await tester.ensureVisible(find.text('ค้นคำในคลัง'));
+          await tester.tap(find.text('ค้นคำในคลัง'));
+          await _pumpUntil(tester, find.text('คำศัพท์ภาษาอังกฤษ'));
+          await tester.enterText(find.byType(TextField).last, 'station');
+          await tester.testTextInput.receiveAction(TextInputAction.search);
+          await _pumpUntil(tester, find.text('noun · สถานี'));
+        }
+
+        await lookup();
+        await _tapLabel(tester, 'เก็บคำนี้ไว้ทบทวน');
+        await _pumpUntil(tester, find.text('อยู่ในคำที่เก็บไว้แล้ว'));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await lookup();
+        expect(find.text('อยู่ในคำที่เก็บไว้แล้ว'), findsOneWidget);
+        final saved = await tester.runAsync(
+          () => (database.select(
+            database.vocabularyWords,
+          )..where((row) => row.isBookmarked.equals(true))).getSingle(),
+        );
+        expect(saved!.spelling, 'station');
+      } finally {
+        await disposeLibrary(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'an idle home replaces vocabulary progress when the database owner changes',
+    (tester) async {
+      try {
+        await pumpLibrary(tester, startAtPractice: true);
+        final ownerACount = find.text('คลังคำศัพท์ 2 คำ · จำได้แล้ว 0 คำ');
+        await _pumpUntil(tester, ownerACount);
+        await _withFrames(
+          tester,
+          () => database.transaction(() async {
+            await database
+                .update(database.localOwners)
+                .write(const LocalOwnersCompanion(isActive: Value(false)));
+            await database
+                .into(database.localOwners)
+                .insert(
+                  LocalOwnersCompanion.insert(
+                    id: 'synthetic-home-b',
+                    createdAtUtcMs: 0,
+                  ),
+                );
+          }),
+        );
+        await _pumpUntil(tester, find.text('เพิ่มคำศัพท์เพื่อเริ่มฝึก'));
+        expect(ownerACount, findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await disposeLibrary(tester);
+      }
+    },
+  );
+
+  testWidgets('CEFR chips filter live library sets and toggle off', (
+    tester,
+  ) async {
+    try {
+      await pumpLibrary(tester, withLevels: true);
+      final chip = find.byKey(const ValueKey('library-chip-a2'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await _pumpUntil(tester, find.text('ระดับภาษา · A2 · พบ 1 ชุด'));
+      expect(tester.widget<FilterChip>(chip).selected, isTrue);
+      expect(find.text('อาหาร'), findsNothing);
+      await tester.tap(chip);
+      await _pumpUntil(tester, find.text('อาหาร'));
+      expect(tester.widget<FilterChip>(chip).selected, isFalse);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await disposeLibrary(tester);
+    }
+  });
+
+  testWidgets('320dp library header fits its title and keeps the add action', (
+    tester,
+  ) async {
+    try {
+      await pumpLibrary(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      await (FontLoader(
+            'NotoSansThai',
+          )..addFont(rootBundle.load('assets/fonts/NotoSansThai-Variable.ttf')))
+          .load();
+      await tester.pumpWidget(
+        AppDependenciesScope(
+          dependencies: dependencies,
+          child: MaterialApp(
+            theme: M3Theme.porcelainTheme,
+            home: CategoriesPage(onOpenMenu: () => fail('Unexpected menu tap')),
+          ),
+        ),
+      );
+      await _pumpUntil(tester, find.byKey(const ValueKey('category-search')));
+      final title = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('คลังคำศัพท์'),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(title);
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final text = paragraph.text.toPlainText();
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: text.length - 3, extentOffset: text.length),
+      );
+      expect(boxes, isNotEmpty);
+      for (final box in boxes) {
+        expect(box.right, lessThanOrEqualTo(paragraph.size.width + 1));
+        expect(box.bottom, lessThanOrEqualTo(paragraph.size.height + 1));
+      }
+      final addWord = find.byTooltip('เพิ่มคำ');
+      expect(addWord.hitTestable(), findsOneWidget);
+      await tester.tap(addWord);
+      await _pumpUntil(tester, find.text('เลือกชุดที่จะเพิ่มคำ'));
+      expect(tester.takeException(), isNull);
+    } finally {
+      await disposeLibrary(tester);
+    }
+  });
 
   testWidgets(
     'library filters existing sets by level and restores after clear',
@@ -645,16 +785,40 @@ void main() {
         await tester.enterText(answer, 'station');
         FocusManager.instance.primaryFocus?.unfocus();
         await _tapLabel(tester, 'ตรวจคำตอบ');
+        await _pumpUntil(tester, find.text('สะกดถูกแล้ว'));
         expect(find.text('สะกดถูกแล้ว'), findsOneWidget);
         await _tapLabel(tester, 'กลับไปดูคำเดิม');
         expect(find.text('สถานี'), findsOneWidget);
 
+        await _tapLabel(tester, 'ฝึกฟังแล้วเขียน');
+        await _pumpUntil(tester, find.byType(DictationQuizScreen));
+        await _tapLabel(tester, 'ลองเขียนคำที่ได้ยิน');
+        await tester.drag(find.byType(ListView).last, const Offset(0, -280));
+        await _pumpUntil(
+          tester,
+          find.text('รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'),
+        );
+        await _tapLabel(tester, 'กลับไปดูคำเดิม', scroll: true);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await _pumpUntil(tester, wordSearch);
         expect(tester.widget<SearchBar>(wordSearch).controller!.text, 'stat');
         expect(find.text('ticket'), findsNothing);
-        expect(await tester.runAsync(() => _localRecords(database)), before);
+        final saved = await tester.runAsync(
+          () =>
+              (database.select(database.learningSessions)..where(
+                    (session) => session.activityType.equals(
+                      'dictationPracticeWithHelp',
+                    ),
+                  ))
+                  .getSingle(),
+        );
+        expect(saved!.state, 'completed');
+        expect(saved.score, isNull);
+        expect(saved.correctCount, 0);
+        final expected = [...before!];
+        expected[5] = [...(before[5] as List), saved];
+        expect(await tester.runAsync(() => _localRecords(database)), expected);
         expect(tester.takeException(), isNull);
       } finally {
         await disposeLibrary(tester);

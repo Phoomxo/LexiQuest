@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config/m3_theme.dart';
-import '../features/vocabulary/application/vocabulary_use_cases.dart';
+import '../features/learning/domain/arcade_result.dart';
+import '../widgets/spelling_tile_field.dart';
 import '../features/voice/application/voice_use_cases.dart';
+import '../runtime/app_dependencies.dart';
 import '../voice/voice_models.dart';
 import '../widgets/adaptive_content_pane.dart';
 
@@ -17,6 +22,8 @@ class DictationQuizScreen extends StatefulWidget {
     this.meaning,
     this.partOfSpeech,
     this.categoryName,
+    this.expectedOwnerId,
+    this.wordId,
     this.returnLabel = 'กลับไปดูคำเดิม',
     this.onReturn,
     this.autoPlay = true,
@@ -30,6 +37,8 @@ class DictationQuizScreen extends StatefulWidget {
     this.partOfSpeech,
     this.returnLabel = 'กลับไปดูคำเดิม',
   }) : categoryName = null,
+       expectedOwnerId = null,
+       wordId = null,
        onReturn = null,
        autoPlay = false,
        voice = null,
@@ -39,6 +48,8 @@ class DictationQuizScreen extends StatefulWidget {
   final String? meaning;
   final String? partOfSpeech;
   final String? categoryName;
+  final String? expectedOwnerId;
+  final String? wordId;
   final String returnLabel;
   final VoidCallback? onReturn;
   final bool autoPlay;
@@ -60,6 +71,46 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   bool _audioUnavailable = false;
   bool _useHint = false;
   bool _emptyAnswer = false;
+  String _roundId = const Uuid().v4();
+  Future<ArcadeResult?>? _lastPractice;
+  String get _wordPrefix =>
+      '${sha256.convert(utf8.encode(jsonEncode([widget.wordId, _target, widget.meaning])))}-';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final learning = AppDependenciesScope.maybeOf(context)?.learning;
+    final owner = widget.expectedOwnerId;
+    if (_lastPractice != null ||
+        owner == null ||
+        widget.wordId == null ||
+        learning == null ||
+        !learning.supportsArcadeResults) {
+      return;
+    }
+    _lastPractice =
+        Future.wait([
+              for (final game in [
+                ArcadeGame.dictation,
+                ArcadeGame.dictationWithHelp,
+              ])
+                learning.latestArcadeResult(
+                  expectedOwnerId: owner,
+                  game: game,
+                  attemptPrefix: _wordPrefix,
+                ),
+            ])
+            .then<ArcadeResult?>((items) {
+              final results = items.nonNulls.toList()
+                ..sort((a, b) => b.completedAtUtc.compareTo(a.completedAtUtc));
+              return results.firstOrNull;
+            })
+            .onError<Object>((_, _) => null);
+  }
+
+  bool _saving = false;
+  bool _revealed = false;
+  bool _saveFailed = false;
   String _submitted = '';
 
   String get _target => widget.targetWord.trim();
@@ -136,8 +187,12 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
 
   void _write() => setState(() => _step = _Step.write);
 
-  void _submit() {
-    if (_step != _Step.write || ModalRoute.isCurrentOf(context) != true) return;
+  Future<void> _submit() async {
+    if (_saving ||
+        _step != _Step.write ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final answer = _answer.text.trim();
     if (answer.isEmpty) {
       setState(() => _emptyAnswer = true);
@@ -145,17 +200,51 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
     }
     FocusScope.of(context).unfocus();
     _stopAudio();
+    final correct = answer.toLowerCase() == _target.toLowerCase();
+    final owner = widget.expectedOwnerId;
+    final learning = AppDependenciesScope.maybeOf(context)?.learning;
+    if (correct && owner != null && learning?.supportsArcadeResults == true) {
+      setState(() {
+        _saving = true;
+        _saveFailed = false;
+      });
+      try {
+        final saved = await learning!.completeArcade(
+          expectedOwnerId: owner,
+          game: _useHint || _revealed
+              ? ArcadeGame.dictationWithHelp
+              : ArcadeGame.dictation,
+          attemptId: '$_wordPrefix$_roundId',
+          solved: 1,
+          total: 1,
+        );
+        _lastPractice = Future.value(saved);
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _saveFailed = true;
+          });
+        }
+        return;
+      }
+      if (!mounted) return;
+    }
     setState(() {
+      _saving = false;
+      _saveFailed = false;
+      if (!correct) _revealed = true;
       _submitted = answer;
-      _step = answer.toLowerCase() == _target.toLowerCase()
-          ? _Step.correct
-          : _Step.miss;
+      _step = correct ? _Step.correct : _Step.miss;
     });
   }
 
   void _restart() {
     _answer.clear();
     setState(() {
+      _roundId = const Uuid().v4();
+      _revealed = false;
+      _saveFailed = false;
       _audioUnavailable = false;
       _requestedSpeed = null;
       _useHint = widget._startWithHint;
@@ -200,6 +289,19 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
                 const SizedBox(height: 12),
               ],
               ..._stepContent(context),
+              if (_lastPractice != null)
+                FutureBuilder<ArcadeResult?>(
+                  future: _lastPractice,
+                  builder: (context, snapshot) {
+                    final previous = snapshot.data;
+                    if (previous == null) return const SizedBox.shrink();
+                    return Text(
+                      previous.game == ArcadeGame.dictationWithHelp
+                          ? 'รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'
+                          : 'รอบล่าสุดของคำนี้ · ฝึกจบโดยไม่ใช้ตัวช่วย',
+                    );
+                  },
+                ),
               const SizedBox(height: 16),
               TextButton(
                 onPressed: widget.onReturn ?? () => Navigator.maybePop(context),
@@ -282,9 +384,14 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   }
 
   List<Widget> _audioButtons() => [
-    OutlinedButton.icon(
+    FilledButton.tonalIcon(
       onPressed: _speed == null ? () => _play(1) : null,
-      icon: const Icon(Icons.volume_up_outlined),
+      icon: const Icon(Icons.volume_up_rounded, size: 26),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        backgroundColor: const Color(0xFFEEF2FF),
+        foregroundColor: M3Theme.primary,
+      ),
       label: const Text('ฟังด้วยความเร็วปกติ'),
     ),
     OutlinedButton.icon(
@@ -306,22 +413,30 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   ];
 
   List<Widget> _answerForm() => [
-    TextField(
+    SpellingTileField(
+      cellKeyPrefix: 'dictation-letter',
       controller: _answer,
-      maxLength: maxSpellingLength,
-      autocorrect: false,
-      enableSuggestions: false,
-      textInputAction: TextInputAction.done,
-      decoration: InputDecoration(
-        labelText: 'คำตอบ',
-        errorText: _emptyAnswer ? 'พิมพ์คำตอบก่อนตรวจ' : null,
-      ),
-      onChanged: (_) {
+      length: _target.characters.length,
+      readOnly: _saving,
+      onChange: (_) {
         if (_emptyAnswer) setState(() => _emptyAnswer = false);
       },
-      onSubmitted: (_) => _checkFromForm(),
+      onSubmit: _checkFromForm,
     ),
-    FilledButton(onPressed: _checkFromForm, child: const Text('ตรวจคำตอบ')),
+    if (_emptyAnswer)
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          'พิมพ์คำตอบก่อนตรวจ',
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    if (_saveFailed)
+      const Text('บันทึกรอบฝึกไม่ได้ กดตรวจคำตอบเพื่อลองอีกครั้ง'),
+    FilledButton(
+      onPressed: _saving ? null : _checkFromForm,
+      child: Text(_saving ? 'กำลังบันทึก' : 'ตรวจคำตอบ'),
+    ),
   ];
 
   void _checkFromForm() {

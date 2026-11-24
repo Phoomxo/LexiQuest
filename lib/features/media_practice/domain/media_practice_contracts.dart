@@ -120,11 +120,20 @@ abstract interface class SpeechRecognitionGateway {
   Future<void> cancel();
 }
 
+abstract interface class SpeechSoundLevelGateway {
+  Future<void> startWithSoundLevels({
+    required String locale,
+    required SpeechEventCallback onEvent,
+    required void Function(double level) onLevel,
+  });
+}
+
 final class TranscriptPronunciationAssessment {
   const TranscriptPronunciationAssessment({
     required this.target,
     required this.transcript,
     required this.similarityPercent,
+    required this.wordCoveragePercent,
     required this.isExactMatch,
     required this.method,
     required this.engine,
@@ -135,6 +144,7 @@ final class TranscriptPronunciationAssessment {
   final String target;
   final String transcript;
   final int similarityPercent;
+  final int wordCoveragePercent;
   final bool isExactMatch;
   final String method;
   final String engine;

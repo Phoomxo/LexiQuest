@@ -25,9 +25,15 @@ import 'package:vocab_learning_app/screens/vocab_list_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 
 void main() {
-  for (final configureOneQuestion in [false, true]) {
+  for (final (configureOneQuestion, disableDiagnosis) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
     testWidgets(
-      configureOneQuestion
+      disableDiagnosis
+          ? 'Disabling L1 diagnosis retains the wrong answer and its ordinary feedback'
+          : configureOneQuestion
           ? 'ChooseMode finishes a one-question timed listening round and returns to sets'
           : 'Library resumes the same paused Quiz in its original set only',
       (tester) async {
@@ -130,6 +136,7 @@ void main() {
               tester,
               () => _quizText('ตั้งค่าก่อนฝึก').evaluate().isNotEmpty,
             );
+            expect(find.byType(BottomSheet), findsOneWidget);
             await _tap(tester, '2 คำ');
             await _tap(tester, '3 คำ');
             expect(
@@ -154,6 +161,7 @@ void main() {
             await _tap(tester, '1 คำ');
             await _tap(tester, 'ฟังและอ่าน');
             await _tap(tester, 'ใช้เวลาเป็นแนวทาง');
+            if (disableDiagnosis) await _tap(tester, 'วิเคราะห์คำตอบที่สับสน');
             await _tap(tester, 'เริ่มฝึก');
             await _wait(
               tester,
@@ -186,13 +194,22 @@ void main() {
               ),
               isEmpty,
             );
-            await _tap(tester, 'สถานี');
+            await _tap(tester, disableDiagnosis ? 'ตั๋ว' : 'สถานี');
+            if (disableDiagnosis) {
+              await _wait(
+                tester,
+                () => _quizText(
+                  'ยังไม่ถูก ลองดูคำแปลอีกครั้ง',
+                ).evaluate().isNotEmpty,
+              );
+              expect(find.text('วิเคราะห์คำตอบ · station'), findsNothing);
+            }
             await _tap(tester, 'ดูผลการเรียน');
             await _wait(
               tester,
               () => find.byType(ScoreScreen).evaluate().isNotEmpty,
             );
-            expect(find.text('100%'), findsOneWidget);
+            expect(find.text(disableDiagnosis ? '0%' : '100%'), findsOneWidget);
             await _tap(tester, 'กลับไปเลือกชุดคำ');
             await _wait(
               tester,
@@ -210,9 +227,18 @@ void main() {
                 settings.questionCount,
                 settings.listenAndRead,
                 settings.fiveMinuteGuide,
+                settings.showL1Diagnosis,
                 row.correctCount,
+                row.wrongCount,
               ),
-              (1, true, true, 1),
+              (
+                1,
+                true,
+                true,
+                !disableDiagnosis,
+                disableDiagnosis ? 0 : 1,
+                disableDiagnosis ? 1 : 0,
+              ),
             );
             return;
           }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../config/m3_theme.dart';
 import '../features/learning/application/learning_use_cases.dart';
@@ -50,6 +52,8 @@ class ChooseModeScreen extends StatefulWidget {
 class _ChooseModeScreenState extends State<ChooseModeScreen> {
   Future<ProgressSnapshot>? _load;
   ProgressLoader? _loader;
+  AppDependencies? _scope;
+  StreamSubscription<void>? _ownerWrites;
   bool _selectingCategory = false;
 
   ProgressLoader? get _currentLoader =>
@@ -76,9 +80,32 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_load == null || _currentLoader != _loader) {
+    final scope = AppDependenciesScope.maybeOf(context);
+    final changedScope = !identical(scope, _scope);
+    if (changedScope) {
+      _scope = scope;
+      unawaited(_ownerWrites?.cancel());
+      _ownerWrites = scope?.watchLocalOwnerWrites()?.listen(
+        (_) {
+          if (identical(scope, _scope)) _refresh();
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!mounted || !identical(scope, _scope)) return;
+          final failed = Future<ProgressSnapshot>.error(error, stackTrace);
+          failed.ignore();
+          setState(() => _load = failed);
+        },
+      );
+    }
+    if (changedScope || _load == null || _currentLoader != _loader) {
       _load = _loadProgress();
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownerWrites?.cancel());
+    super.dispose();
   }
 
   @override
@@ -188,25 +215,80 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    hasDue
-                        ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
-                        : progress.vocabularyWordCount == 0
-                        ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
-                        : canReview
-                        ? 'ทบทวนครบแล้ว'
-                        : 'เลือกกิจกรรมฝึกภาษา',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: M3Theme.primary,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          if (progress.vocabularyWordCount > 0) ...[
+                            SizedBox.square(
+                              dimension: 48,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  SizedBox.expand(
+                                    child: CircularProgressIndicator(
+                                      value:
+                                          (progress.masteredWordCount /
+                                                  progress.vocabularyWordCount)
+                                              .clamp(0.0, 1.0),
+                                      backgroundColor: Colors.white24,
+                                      color: Colors.white,
+                                      semanticsLabel:
+                                          'คำที่เรียนรู้แล้ว ${progress.masteredWordCount} จาก ${progress.vocabularyWordCount} คำ',
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.menu_book_outlined,
+                                    color: Colors.white,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  hasDue
+                                      ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
+                                      : progress.vocabularyWordCount == 0
+                                      ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
+                                      : canReview
+                                      ? 'ทบทวนครบแล้ว'
+                                      : 'เลือกกิจกรรมฝึกภาษา',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                ),
+                                if (progress.vocabularyWordCount > 0)
+                                  Text(
+                                    'คลังคำศัพท์ ${progress.vocabularyWordCount} คำ · จำได้แล้ว ${progress.masteredWordCount} คำ',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.white),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   if (hasDue)
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(20),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,6 +322,8 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                             alignment: AlignmentDirectional.centerStart,
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
+                                backgroundColor: M3Theme.mastery,
+                                foregroundColor: Colors.white,
                                 minimumSize: const Size(165, 48),
                                 textStyle: Theme.of(context)
                                     .textTheme
@@ -249,7 +333,7 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                                       fontWeight: FontWeight.w700,
                                     ),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(9),
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
                               ),
                               onPressed: () => _push(

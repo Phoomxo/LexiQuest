@@ -66,9 +66,14 @@ final class LearningUseCases {
   Future<ArcadeResult?> latestArcadeResult({
     required String expectedOwnerId,
     required ArcadeGame game,
+    String? attemptPrefix,
   }) async {
     final ownerId = await _reviewOwner(expectedOwnerId);
-    return _arcade.readLatestArcadeResult(ownerId: ownerId, game: game);
+    return _arcade.readLatestArcadeResult(
+      ownerId: ownerId,
+      game: game,
+      attemptPrefix: attemptPrefix,
+    );
   }
 
   Future<ArcadeResult> completeArcade({
@@ -1025,8 +1030,10 @@ final class LearningUseCases {
   Future<ReadingProgressSnapshot?> loadReadingProgress({
     required String documentId,
     required int documentRevision,
+    String? expectedOwnerId,
   }) async {
     final owner = await owners.getOrCreateActiveOwner();
+    _requireExpectedOwner(owner.id, expectedOwnerId);
     return repository.readReadingProgress(
       ownerId: owner.id,
       documentId: _requiredId(documentId, 'documentId'),

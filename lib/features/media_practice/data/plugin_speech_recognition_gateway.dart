@@ -5,7 +5,8 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../domain/media_practice_contracts.dart';
 
-final class PluginSpeechRecognitionGateway implements SpeechRecognitionGateway {
+final class PluginSpeechRecognitionGateway
+    implements SpeechRecognitionGateway, SpeechSoundLevelGateway {
   PluginSpeechRecognitionGateway({
     SpeechToText? speech,
     DateTime Function()? nowUtc,
@@ -60,12 +61,26 @@ final class PluginSpeechRecognitionGateway implements SpeechRecognitionGateway {
   Future<void> start({
     required String locale,
     required SpeechEventCallback onEvent,
-  }) async {
+  }) => _listen(locale, onEvent, null);
+
+  @override
+  Future<void> startWithSoundLevels({
+    required String locale,
+    required SpeechEventCallback onEvent,
+    required void Function(double level) onLevel,
+  }) => _listen(locale, onEvent, onLevel);
+
+  Future<void> _listen(
+    String locale,
+    SpeechEventCallback onEvent,
+    void Function(double)? onLevel,
+  ) async {
     if (!_initialized) {
       throw const SpeechPracticeException(SpeechFailureCode.unavailable);
     }
     await _speech.listen(
       onResult: (result) => onEvent(_event(result, locale)),
+      onSoundLevelChange: onLevel,
       listenOptions: SpeechListenOptions(
         localeId: locale,
         listenFor: const Duration(seconds: 15),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/m3_theme.dart';
@@ -38,6 +40,7 @@ class _WeaknessClinicScreenState extends State<WeaknessClinicScreen> {
   AppDependencies? _dependencies;
   ProgressLoader? _resolvedLoader;
   LearningUseCases? _learning;
+  StreamSubscription<void>? _ownerWrites;
   bool _hadScope = false;
   int _generation = 0;
 
@@ -99,10 +102,20 @@ class _WeaknessClinicScreenState extends State<WeaknessClinicScreen> {
       return;
     }
     _dependencies = dependencies;
+    unawaited(_ownerWrites?.cancel());
+    _ownerWrites = dependencies?.watchLocalOwnerWrites()?.listen(
+      (_) => _retry(),
+    );
     _resolvedLoader = loader;
     _learning = learning;
     _generation++;
     _load = _loadProgress();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ownerWrites?.cancel());
+    super.dispose();
   }
 
   bool _current(int generation) =>
@@ -144,6 +157,13 @@ class _WeaknessClinicScreenState extends State<WeaknessClinicScreen> {
               );
             }
             final progress = snapshot.data!;
+            if (widget.expectedOwnerId != null &&
+                progress.ownerId != null &&
+                widget.expectedOwnerId != progress.ownerId) {
+              return const _WeaknessMessage(
+                'บัญชีเปลี่ยนแล้ว กลับไปเปิดคลินิกใหม่',
+              );
+            }
             if (progress.sampleSize == 0) {
               return const _WeaknessMessage(
                 'ยังไม่มีคำตอบสำหรับวิเคราะห์\nคำนวณจาก 0 คำตอบ',
@@ -158,7 +178,7 @@ class _WeaknessClinicScreenState extends State<WeaknessClinicScreen> {
               progress,
               learning: _learning,
               features: features,
-              expectedOwnerId: widget.expectedOwnerId,
+              expectedOwnerId: widget.expectedOwnerId ?? progress.ownerId,
               isCurrent: () => _current(generation),
               onReturn: () {
                 if (!_current(generation)) return;
@@ -253,8 +273,19 @@ class _WeaknessBody extends StatelessWidget {
               final item = progress.weaknesses[index];
               return Card(
                 child: ListTile(
-                  leading: CircleAvatar(child: Text('${index + 1}')),
+                  leading: CircleAvatar(
+                    backgroundColor: M3Theme.error.withValues(alpha: .09),
+                    foregroundColor: M3Theme.error,
+                    child: Text('${index + 1}'),
+                  ),
                   title: Text(item.spelling),
+                  trailing: canQuiz
+                      ? IconButton(
+                          tooltip: 'ฝึกคำว่า ${item.spelling}',
+                          onPressed: () => _practice(context, [item]),
+                          icon: const Icon(Icons.healing_outlined),
+                        )
+                      : null,
                   subtitle: Text(
                     '${item.meaning}\nตอบผิด ${item.incorrectCount}/${item.sampleSize} ครั้ง '
                     '(${(item.errorRate * 100).toStringAsFixed(0)}%)',

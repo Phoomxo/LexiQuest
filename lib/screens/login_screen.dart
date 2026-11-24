@@ -249,22 +249,110 @@ class _LoginScreenState extends State<LoginScreen> {
                   vertical: 24,
                 ),
                 children: [
-                  const SizedBox(height: 32),
-                  Icon(
-                    Icons.menu_book_outlined,
-                    size: 72,
-                    color: Theme.of(context).colorScheme.primary,
+                  const SizedBox(height: 16),
+                  Center(
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.15),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.auto_stories_rounded,
+                        size: 42,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Text(
-                    'สร้างคลังคำของคุณ ฝึกทบทวน '
-                    'และติดตามความก้าวหน้าภาษาอังกฤษ',
+                    'LexiQuest',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'คลังคำศัพท์และผู้ช่วยอัจฉริยะ',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 24),
+                  if (_researchConsent != null) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          color: Theme.of(context).colorScheme.primary,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        const Flexible(
+                          child: Text('เลือกเรียนได้โดยไม่เข้าร่วมงานวิจัย'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_account?.googleSignInAvailable == true) ...[
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        key: const ValueKey<String>('google-sign-in-button'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFF0F172A),
+                          elevation: 1,
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: _busy ? null : _signInWithGoogle,
+                        icon: const Icon(
+                          Icons.account_circle_outlined,
+                          color: Color(0xFF4285F4),
+                        ),
+                        label: const Text(
+                          'ใช้บัญชี Google',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      key: const ValueKey<String>('guest-mode-button'),
+                      style: FilledButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _busy ? null : _startGuest,
+                      icon: const Icon(Icons.bolt_rounded, size: 20),
+                      label: const Text('เรียนต่อโดยไม่ใช้บัญชี'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: _email,
                     enabled: !_busy,
@@ -320,27 +408,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: FilledButton(
                       onPressed: _busy ? null : _signIn,
                       child: const Text('เข้าสู่ระบบ'),
-                    ),
-                  ),
-                  if (_account?.googleSignInAvailable == true) ...[
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey<String>('google-sign-in-button'),
-                        onPressed: _busy ? null : _signInWithGoogle,
-                        icon: const Icon(Icons.account_circle_outlined),
-                        label: const Text('ใช้บัญชี Google'),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      key: const ValueKey<String>('guest-mode-button'),
-                      onPressed: _busy ? null : _startGuest,
-                      child: const Text('เรียนต่อโดยไม่ใช้บัญชี'),
                     ),
                   ),
                   const SizedBox(height: 12),

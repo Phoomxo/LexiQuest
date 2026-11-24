@@ -194,3 +194,6 @@ final class SessionHistoryEntry {
 }
 
 typedef LocalDatabaseHealth = ({int version, int tableCount, bool integrityOk});
+
+/// Illustrative mean recall with no intervening reviews, sampled every five days.
+typedef RetentionProjection = ({int wordCount, List<double> samples});

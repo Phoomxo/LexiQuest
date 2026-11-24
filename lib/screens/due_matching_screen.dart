@@ -247,9 +247,25 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 52),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          elevation: matched ? 0 : 3,
+          shadowColor: M3Theme.ink,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          side: BorderSide(
+            color: matched
+                ? M3Theme.mastery
+                : selected
+                ? M3Theme.primary
+                : M3Theme.border,
+            width: selected ? 2 : 1,
+          ),
+          foregroundColor: M3Theme.ink,
+          disabledForegroundColor: matched ? M3Theme.mastery : null,
+          disabledBackgroundColor: matched ? const Color(0xFFE5F4EF) : null,
           backgroundColor: selected
               ? M3Theme.porcelainTheme.colorScheme.secondaryContainer
-              : null,
+              : Colors.white,
         ),
         onPressed: _busy || _pending != null || matched || _roundOver
             ? null
@@ -285,7 +301,44 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
                   Text(
                     'จับคู่สำเร็จ ${_matched.length} จาก ${words.length} คู่',
                   ),
-                  Text('เหลือ $_hearts หัวใจ'),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LinearProgressIndicator(
+                          value: _matched.length / words.length,
+                          semanticsLabel: 'ความคืบหน้าการจับคู่',
+                          color: M3Theme.mastery,
+                          minHeight: 8,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Semantics(
+                        label: 'เหลือ $_hearts หัวใจ',
+                        child: ExcludeSemantics(
+                          child: Row(
+                            children: [
+                              for (
+                                var index = 0;
+                                index < _initialHearts;
+                                index++
+                              )
+                                Icon(
+                                  index < _hearts
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  color: index < _hearts
+                                      ? M3Theme.error
+                                      : M3Theme.muted,
+                                  size: 20,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   if (summary == null) ...[
                     const SizedBox(height: 16),
                     Row(

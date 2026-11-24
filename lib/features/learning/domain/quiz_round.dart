@@ -75,11 +75,13 @@ final class QuizRoundSettings {
     required this.questionCount,
     this.listenAndRead = false,
     this.fiveMinuteGuide = false,
+    this.showL1Diagnosis = true,
   }) : assert(questionCount >= 1 && questionCount <= 100);
 
   final int questionCount;
   final bool listenAndRead;
   final bool fiveMinuteGuide;
+  final bool showL1Diagnosis;
 }
 
 final class QuizPlan {
@@ -308,6 +310,7 @@ String encodeQuizPlan(QuizPlan plan) => _encode({
   'v': switch (plan.origin.promptKind) {
     QuizPromptKind.clozeChoice || QuizPromptKind.clozeTyped => 3,
     QuizPromptKind.wordScramble || QuizPromptKind.sentenceScramble => 4,
+    _ when plan.settings?.showL1Diagnosis == false => 5,
     _ => plan.settings == null ? _version : 2,
   },
   'origin': {
@@ -325,6 +328,7 @@ String encodeQuizPlan(QuizPlan plan) => _encode({
       'questionCount': settings.questionCount,
       'listenAndRead': settings.listenAndRead,
       'fiveMinuteGuide': settings.fiveMinuteGuide,
+      if (!settings.showL1Diagnosis) 'showL1Diagnosis': false,
     },
 }, _maxPlanBytes);
 
@@ -339,7 +343,7 @@ QuizPlan decodeQuizPlan(String raw) {
         'questions': final List<dynamic> questions,
       }
       when ((version == _version && json.length == 5) ||
-              (version == 2 && json.length == 6) ||
+              ((version == 2 || version == 5) && json.length == 6) ||
               ((version == 3 || version == 4) && json.length == 5)) &&
           questions.length <= _maxQuestions) {
     final decodedOrigin = _decodeOrigin(origin);
@@ -352,22 +356,32 @@ QuizPlan decodeQuizPlan(String raw) {
       questions: questions.map(_decodeQuestion),
       categoryName: categoryName,
       returnLabel: returnLabel,
-      settings: version == 2 ? _decodeSettings(json['settings']) : null,
+      settings: version == 2 || version == 5
+          ? _decodeSettings(json['settings'], version)
+          : null,
     );
   }
   throw const FormatException('Invalid quiz plan');
 }
 
-QuizRoundSettings _decodeSettings(Object? json) {
-  if (json case {
-    'questionCount': final int count,
-    'listenAndRead': final bool listen,
-    'fiveMinuteGuide': final bool guide,
-  } when json.length == 3 && count >= 1 && count <= _maxQuestions) {
+QuizRoundSettings _decodeSettings(Object? json, int version) {
+  if (json
+      case {
+        'questionCount': final int count,
+        'listenAndRead': final bool listen,
+        'fiveMinuteGuide': final bool guide,
+      }
+      when ((version == 2 && json.length == 3) ||
+              (version == 5 &&
+                  json.length == 4 &&
+                  json['showL1Diagnosis'] == false)) &&
+          count >= 1 &&
+          count <= _maxQuestions) {
     return QuizRoundSettings(
       questionCount: count,
       listenAndRead: listen,
       fiveMinuteGuide: guide,
+      showL1Diagnosis: version == 2,
     );
   }
   throw const FormatException('Invalid quiz round settings');

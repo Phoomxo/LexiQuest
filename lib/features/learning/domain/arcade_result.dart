@@ -1,6 +1,8 @@
 enum ArcadeGame {
   bossSpelling('arcadeBossSpelling'),
-  crossword('arcadeCrossword');
+  crossword('arcadeCrossword'),
+  dictation('dictationPractice'),
+  dictationWithHelp('dictationPracticeWithHelp');
 
   const ArcadeGame(this.activityType);
   final String activityType;
@@ -23,6 +25,7 @@ abstract interface class ArcadeResultRepository {
   Future<ArcadeResult?> readLatestArcadeResult({
     required String ownerId,
     required ArcadeGame game,
+    String? attemptPrefix,
   });
 
   Future<ArcadeResult> saveArcadeResult({

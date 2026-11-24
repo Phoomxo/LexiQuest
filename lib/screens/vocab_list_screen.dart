@@ -967,6 +967,8 @@ class _VocabListScreenState extends State<VocabListScreen> {
           scope: category.dependencies,
           builder: (_, current) => DictationQuizScreen(
             key: ValueKey(current.localRevision),
+            expectedOwnerId: current.ownerId,
+            wordId: current.id,
             targetWord: current.spelling,
             meaning: current.meaning,
             partOfSpeech: current.partOfSpeech,

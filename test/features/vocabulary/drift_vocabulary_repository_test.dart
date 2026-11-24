@@ -200,6 +200,34 @@ void main() {
   );
 
   test(
+    'exact spelling remains visible beyond the substring search limit',
+    () async {
+      await repository.createCategory(category());
+      await repository.createCategory(
+        category(id: 'more-words', name: 'More', normalizedName: 'more'),
+      );
+      for (var i = 0; i < 55; i++) {
+        final partial = 'a station ${i.toString().padLeft(2, '0')}';
+        await repository.createWord(
+          word(
+            i,
+            categoryId: i < 28 ? 'category-1' : 'more-words',
+          ).copyWith(spelling: partial, normalizedSpelling: partial),
+        );
+      }
+      final exact = word(
+        55,
+      ).copyWith(spelling: 'Station', normalizedSpelling: 'station');
+      await repository.createWord(exact);
+      final found = await repository.searchWords('owner-1', 'station').first;
+      expect(found, hasLength(50));
+      expect(found.first.id, exact.id);
+      expect(found[1].spelling, 'a station 00');
+      expect(found.last.spelling, 'a station 48');
+    },
+  );
+
+  test(
     'global search limits owner results after filtering on stored level',
     () async {
       await repository.createCategory(category());

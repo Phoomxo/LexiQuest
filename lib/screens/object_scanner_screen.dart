@@ -523,6 +523,7 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
             _captureFailure == CameraFailureCode.noConfidentMatch);
     final preview = _ScannerViewfinder(
       recognizedWord: vocabulary?.englishWord,
+      confidence: result?.matchedClassification?.confidence,
       preview: _initializing
           ? const Center(
               child: CircularProgressIndicator(
@@ -812,7 +813,10 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
                           ? 'กำลังบันทึก...'
                           : 'เพิ่มเข้าคลัง',
                     ),
-                    style: FilledButton.styleFrom(minimumSize: actionSize),
+                    style: FilledButton.styleFrom(
+                      minimumSize: actionSize,
+                      backgroundColor: M3Theme.mastery,
+                    ),
                   ),
                 ],
               ],
@@ -857,14 +861,19 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
 }
 
 final class _ScannerViewfinder extends StatelessWidget {
-  const _ScannerViewfinder({required this.preview, this.recognizedWord});
+  const _ScannerViewfinder({
+    required this.preview,
+    this.recognizedWord,
+    this.confidence,
+  });
 
   final Widget preview;
   final String? recognizedWord;
+  final double? confidence;
 
   @override
   Widget build(BuildContext context) {
-    const highlight = Color(0xFF57D4FF);
+    const highlight = Color(0xFF76E6C5);
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
@@ -891,7 +900,9 @@ final class _ScannerViewfinder extends StatelessWidget {
                           vertical: 6,
                         ),
                         child: Text(
-                          'ตรวจพบ $word',
+                          confidence == null
+                              ? 'ตรวจพบ $word'
+                              : '$word · ${(confidence! * 100).round()}%',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(
@@ -948,7 +959,7 @@ final class _ViewfinderCorners extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = 3
-        ..color = const Color(0xFF57D4FF),
+        ..color = const Color(0xFF76E6C5),
     );
   }
 

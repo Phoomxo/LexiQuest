@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -43,14 +44,24 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
   String? _referenceSentence;
   String? _wordId;
   String? _sessionId;
+  String? _ownerId;
+  AppDependencies? _scope;
+  StreamSubscription<String?>? _ownerChanges;
+  bool _invalid = false;
+  final _ownerValid = ValueNotifier(true);
   Future<void>? _learningLoad;
   bool _evidenceSaved = false;
+  bool _answerAcknowledged = false;
+  bool _savingEvidence = false;
+  ({bool correct, String provenance, DateTime time})? _pendingEvidence;
   bool _listening = false;
   bool _starting = false;
   int _speechEpoch = 0;
   String _transcript = '';
   String? _error;
   TranscriptPronunciationAssessment? _assessment;
+  double? _recognitionConfidence;
+  final _levels = ValueNotifier<List<double>>(const []);
 
   @override
   void initState() {
@@ -64,6 +75,12 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (_learningLoad != null && !identical(_scope, scope)) {
+      _invalidateOwner();
+      return;
+    }
+    _scope = scope;
     _speech ??=
         widget.speechPractice ??
         AppDependenciesScope.maybeOf(context)?.speechPractice;
@@ -83,8 +100,22 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
       return;
     }
     try {
-      final session = await learning.startQuiz(limit: 1);
-      if (!mounted) return;
+      final owner = (await learning.owners.getOrCreateActiveOwner()).id;
+      if (!mounted || _invalid) return;
+      _ownerId = owner;
+      _ownerChanges = _scope?.watchActiveOwnerId()?.listen((current) {
+        if (current != owner) _invalidateOwner();
+      }, onError: (Object _) => _invalidateOwner());
+      final session = await learning.startQuiz(
+        limit: 1,
+        expectedOwnerId: owner,
+      );
+      if (!mounted || _invalid) return;
+      if ((await learning.owners.getOrCreateActiveOwner()).id != owner) {
+        _invalidateOwner();
+        return;
+      }
+      if (!mounted || _invalid) return;
       if (session.isEmpty) {
         setState(() => _error = 'ยังไม่มีคำศัพท์สำหรับฝึกพูด');
         return;
@@ -95,8 +126,29 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
         _referenceSentence = session.questions.single.word.spelling;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'ไม่สามารถเริ่มการฝึกพูดได้');
+      if (mounted && !_invalid) {
+        setState(() => _error = 'ไม่สามารถเริ่มการฝึกพูดได้');
+      }
     }
+  }
+
+  void _invalidateOwner() {
+    if (!mounted || _invalid) return;
+    _ownerValid.value = false;
+    _speechEpoch++;
+    _levels.value = const [];
+    setState(() {
+      _invalid = true;
+      _wordId = _sessionId = _ownerId = _referenceSentence = null;
+      _transcript = '';
+      _assessment = null;
+      _recognitionConfidence = null;
+      _listening = _starting = false;
+      _pendingEvidence = null;
+      _error = 'ผู้เรียนเปลี่ยนแล้ว กรุณากลับไปเลือกกิจกรรม';
+    });
+    unawaited(_speech?.cancel());
+    _voice.stop().ignore();
   }
 
   Future<void> _playReference() async {
@@ -132,15 +184,25 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
       return;
     }
     final epoch = ++_speechEpoch;
+    _levels.value = const [];
     setState(() {
       _starting = true;
       _error = null;
       _transcript = '';
       _assessment = null;
+      _recognitionConfidence = null;
     });
     try {
       await speech.start(
         locale: 'en-US',
+        onLevel: (level) {
+          if (!mounted || epoch != _speechEpoch) return;
+          final samples = _levels.value;
+          _levels.value = [
+            ...samples.skip(samples.length >= 32 ? 1 : 0),
+            level,
+          ];
+        },
         onEvent: (event) {
           if (!mounted || epoch != _speechEpoch) return;
           final reference = _referenceSentence;
@@ -159,10 +221,19 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
           setState(() {
             _transcript = event.transcript;
             _assessment = assessment;
+            _recognitionConfidence = event.recognitionConfidence;
             if (event.isFinal) _listening = false;
           });
           if (event.isFinal) {
-            unawaited(_recordEvidence(event, assessment));
+            if (_sessionId != null && !_evidenceSaved) {
+              _pendingEvidence ??= (
+                correct: assessment.similarityPercent >= 80,
+                provenance:
+                    '${event.engine}:${event.locale}:transcript-similarity-v1',
+                time: event.recognizedAtUtc,
+              );
+              unawaited(_recordEvidence());
+            }
           }
         },
         onFailure: (failure) {
@@ -191,37 +262,52 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
     }
   }
 
-  Future<void> _recordEvidence(
-    SpeechRecognitionEvent event,
-    TranscriptPronunciationAssessment assessment,
-  ) async {
+  Future<void> _recordEvidence() async {
+    final pending = _pendingEvidence;
     final learning = _learning;
     final sessionId = _sessionId;
     final wordId = _wordId;
+    final ownerId = _ownerId;
     if (_evidenceSaved ||
+        _savingEvidence ||
+        pending == null ||
         learning == null ||
         sessionId == null ||
-        wordId == null) {
+        wordId == null ||
+        ownerId == null ||
+        _invalid) {
       return;
     }
-    _evidenceSaved = true;
+    setState(() {
+      _savingEvidence = true;
+      _error = null;
+    });
     try {
-      await learning.recordAnswer(
-        sessionId: sessionId,
-        wordId: wordId,
-        promptMode: 'shadowing',
-        isCorrect: assessment.similarityPercent >= 80,
-        responseTimeMs: null,
-        attemptNumber: 1,
-        providerProvenance:
-            '${event.engine}:${event.locale}:transcript-similarity-v1',
-      );
-      await learning.finishSession(sessionId);
+      if (!_answerAcknowledged) {
+        await learning.recordAnswer(
+          sessionId: sessionId,
+          expectedOwnerId: ownerId,
+          wordId: wordId,
+          promptMode: 'shadowing',
+          isCorrect: pending.correct,
+          attemptId: 'attempt:$sessionId:shadowing',
+          occurredAtUtc: pending.time,
+          responseTimeMs: null,
+          attemptNumber: 1,
+          providerProvenance: pending.provenance,
+        );
+        _answerAcknowledged = true;
+      }
+      if (!mounted || _invalid) return;
+      await learning.finishSession(sessionId, expectedOwnerId: ownerId);
+      _evidenceSaved = true;
+      _pendingEvidence = null;
     } catch (_) {
-      _evidenceSaved = false;
-      if (mounted) {
+      if (mounted && !_invalid) {
         setState(() => _error = 'วิเคราะห์เสียงได้แต่บันทึกประวัติไม่สำเร็จ');
       }
+    } finally {
+      if (mounted) setState(() => _savingEvidence = false);
     }
   }
 
@@ -238,6 +324,7 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
 
   Future<void> _cancelForLifecycle() async {
     _speechEpoch += 1;
+    _levels.value = const [];
     if (mounted) {
       setState(() {
         _starting = false;
@@ -250,6 +337,9 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
   @override
   void dispose() {
     _speechEpoch += 1;
+    unawaited(_ownerChanges?.cancel());
+    _levels.dispose();
+    _ownerValid.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_speech?.cancel());
     if (_ownsVoice) {
@@ -277,9 +367,14 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(
-                  reference,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                ValueListenableBuilder<bool>(
+                  valueListenable: _ownerValid,
+                  builder: (context, valid, _) => Text(
+                    valid
+                        ? reference
+                        : 'ผู้เรียนเปลี่ยนแล้ว กรุณากลับไปเลือกกิจกรรม',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 const Text('ลองอ่านประโยคออกเสียงด้วยตัวเอง'),
@@ -317,9 +412,54 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                   ),
                 )
               else if (reference != null)
-                Text(
-                  reference,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Card(
+                  margin: EdgeInsets.zero,
+                  color: const Color(0xFF172039),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(
+                              Icons.graphic_eq_rounded,
+                              color: Color(0xFF76E6C5),
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'ประโยคเป้าหมาย',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          reference,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(color: Colors.white),
+                        ),
+                        ValueListenableBuilder<List<double>>(
+                          valueListenable: _levels,
+                          builder: (context, levels, _) => levels.isEmpty
+                              ? const SizedBox.shrink()
+                              : Semantics(
+                                  label: 'ความดังสัมพัทธ์จากไมโครโฟน',
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    height: 36,
+                                    child: CustomPaint(
+                                      key: const ValueKey('shadowing-waveform'),
+                                      painter: _LevelWaveform(levels),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               const SizedBox(height: 16),
               OutlinedButton.icon(
@@ -331,7 +471,8 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
               const SizedBox(height: 12),
               FilledButton.icon(
                 key: const ValueKey<String>('shadowing-listen-button'),
-                onPressed: reference == null || _starting
+                onPressed:
+                    reference == null || _starting || _pendingEvidence != null
                     ? null
                     : _toggleListening,
                 icon: Icon(_listening ? Icons.stop : Icons.mic),
@@ -348,13 +489,36 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                         Text('ข้อความที่ได้ยิน: $_transcript'),
                         if (assessment != null) ...[
                           const SizedBox(height: 8),
+                          Center(
+                            child: CustomPaint(
+                              key: const ValueKey('shadowing-radar'),
+                              size: const Size(110, 87),
+                              painter: _SpeechRadar(
+                                assessment.similarityPercent / 100,
+                                assessment.wordCoveragePercent / 100,
+                                _recognitionConfidence,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Text(
                             'ความเหมือนของข้อความ: '
                             '${assessment.similarityPercent}%',
                           ),
+                          Text(
+                            'คำเป้าหมายที่ระบบฟังได้: ${assessment.wordCoveragePercent}%',
+                          ),
                           const Text(
                             'เกณฑ์บันทึกคำตอบถูก: ความเหมือนของข้อความอย่างน้อย 80%',
                           ),
+                          if (_recognitionConfidence case final confidence?)
+                            Text(
+                              'ความมั่นใจของระบบรู้จำเสียง: ${(confidence * 100).round()}%',
+                            )
+                          else
+                            const Text(
+                              'อุปกรณ์ไม่ได้ส่งค่าความมั่นใจของระบบรู้จำเสียง',
+                            ),
                           Text(
                             'ใช้ระบบรู้จำเสียงของอุปกรณ์ · '
                             'ภาษาอังกฤษ (สหรัฐฯ)',
@@ -363,7 +527,7 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                           const SizedBox(height: 8),
                           const Text(
                             'รอบนี้ประเมินจากข้อความที่ระบบฟังได้เท่านั้น '
-                            'ยังไม่ได้วัดระดับเสียงหรือหน่วยเสียง',
+                            'ยังไม่ได้ประเมินเสียงสูงต่ำหรือการออกเสียงรายหน่วย',
                           ),
                         ],
                       ],
@@ -383,6 +547,12 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                     ),
                   ),
                 ),
+                if (_pendingEvidence != null)
+                  OutlinedButton.icon(
+                    onPressed: _savingEvidence ? null : _recordEvidence,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('ลองบันทึกผลเดิมอีกครั้ง'),
+                  ),
                 if (_error ==
                     _failureText(
                       SpeechFailureCode.permissionPermanentlyDenied,
@@ -436,4 +606,88 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
     SpeechFailureCode.unavailable ||
     SpeechFailureCode.engine => 'ระบบรู้จำเสียงไม่พร้อมใช้งาน',
   };
+}
+
+class _LevelWaveform extends CustomPainter {
+  const _LevelWaveform(this.levels);
+  final List<double> levels;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final low = math.min(0.0, levels.reduce(math.min));
+    final high = math.max(0.0, levels.reduce(math.max));
+    final paint = Paint()
+      ..color = const Color(0xFF76E6C5)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < levels.length; i++) {
+      final amplitude = high <= low ? 0 : (levels[i] - low) / (high - low);
+      final x = (i + .5) * size.width / 32;
+      final dy = amplitude * (size.height - 6) / 2;
+      canvas.drawLine(
+        Offset(x, size.height / 2 - dy),
+        Offset(x, size.height / 2 + dy),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LevelWaveform previous) => previous.levels != levels;
+}
+
+class _SpeechRadar extends CustomPainter {
+  const _SpeechRadar(this.similarity, this.coverage, this.confidence);
+  final double similarity;
+  final double coverage;
+  final double? confidence;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * .59);
+    final vertices = [
+      Offset(size.width / 2, 4),
+      Offset(size.width - 5, size.height - 5),
+      Offset(5, size.height - 5),
+    ];
+    final grid = Paint()
+      ..color = M3Theme.border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final scale in [.5, 1.0]) {
+      canvas.drawPath(
+        Path()..addPolygon([
+          for (final v in vertices) Offset.lerp(center, v, scale)!,
+        ], true),
+        grid,
+      );
+    }
+    final measured = <Offset>[];
+    final values = [similarity, coverage, confidence];
+    for (var i = 0; i < vertices.length; i++) {
+      canvas.drawLine(center, vertices[i], grid);
+      if (values[i] case final value?) {
+        final point = Offset.lerp(center, vertices[i], value)!;
+        measured.add(point);
+        canvas.drawCircle(point, 3, Paint()..color = M3Theme.mastery);
+      }
+    }
+    if (measured.length == 3) {
+      canvas.drawPath(
+        Path()..addPolygon(measured, true),
+        Paint()..color = M3Theme.mastery.withValues(alpha: .22),
+      );
+    }
+    canvas.drawPath(
+      Path()..addPolygon(measured, measured.length == 3),
+      Paint()
+        ..color = M3Theme.mastery
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SpeechRadar previous) =>
+      similarity != previous.similarity ||
+      coverage != previous.coverage ||
+      confidence != previous.confidence;
 }

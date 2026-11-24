@@ -99,6 +99,8 @@ void main() {
         await _tap(tester, 'station');
         await _tap(tester, 'ชานชาลา');
         await _wait(tester, find.text('คู่นี้ยังไม่ตรงกัน เหลือ 2 หัวใจ'));
+        expect(find.byIcon(Icons.favorite), findsNWidgets(2));
+        expect(find.byIcon(Icons.favorite_border), findsOneWidget);
         expect(lightImpacts, hasLength(initialImpacts));
         await _tap(tester, 'วิเคราะห์คำตอบ · station');
         await _wait(tester, find.text('คู่คำที่สับสน'));

@@ -309,6 +309,38 @@ void main() {
     }
   });
 
+  test('rounds with L1 diagnosis disabled reopen with their saved choice', () {
+    final encoded = encodeQuizPlan(
+      _definitionPlan(
+        settings: const QuizRoundSettings(
+          questionCount: 1,
+          showL1Diagnosis: false,
+        ),
+      ),
+    );
+    final plan = jsonDecode(encoded) as Map<String, dynamic>;
+    expect(plan['v'], 5);
+    final loaded = decodeQuizPlan(encoded);
+    expect(loaded.settings!.showL1Diagnosis, isFalse);
+    expect(encodeQuizPlan(loaded), encoded);
+    expect(
+      () => decodeQuizPlan(jsonEncode({...plan, 'v': 2})),
+      throwsFormatException,
+    );
+    final settings = plan['settings'] as Map<String, dynamic>;
+    for (final invalid in [true, null, 1]) {
+      expect(
+        () => decodeQuizPlan(
+          jsonEncode({
+            ...plan,
+            'settings': {...settings, 'showL1Diagnosis': invalid},
+          }),
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('f16 keeps the exact legacy v1 plan shape without settings', () {
     final original = encodeQuizPlan(_definitionPlan());
     final decoded = jsonDecode(original) as Map<String, dynamic>;

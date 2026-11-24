@@ -7,9 +7,13 @@ import 'package:flutter/material.dart';
 import '../config/m3_theme.dart';
 import '../features/gemini/domain/gemini_contracts.dart';
 import '../features/learning/application/learning_use_cases.dart';
+import '../features/vocabulary/application/vocabulary_use_cases.dart';
 import '../features/media_practice/application/speech_practice_use_cases.dart';
 import '../features/media_practice/domain/media_practice_contracts.dart';
 import '../runtime/app_dependencies.dart';
+import '../runtime/field_feature.dart';
+import '../runtime/registries/feature_registry.dart';
+import '../widgets/vocabulary_lookup_card.dart';
 import '../navigation/app_routes.dart';
 import '../features/voice/application/voice_use_cases.dart';
 import '../voice/voice_models.dart';
@@ -1039,12 +1043,11 @@ class _AiTutorScreenState extends State<AiTutorScreen>
                             ),
                             decoration: BoxDecoration(
                               color: isUser
-                                  ? Theme.of(
-                                      context,
-                                    ).colorScheme.primaryContainer
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
+                                  ? M3Theme.primary
+                                  : const Color(0xFFF0FAF6),
+                              border: isUser
+                                  ? null
+                                  : Border.all(color: const Color(0xFFBDDDD1)),
                               borderRadius: BorderRadius.only(
                                 topLeft: const Radius.circular(20),
                                 topRight: const Radius.circular(20),
@@ -1062,7 +1065,12 @@ class _AiTutorScreenState extends State<AiTutorScreen>
                               children: [
                                 Text(
                                   message.text,
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: isUser
+                                            ? Colors.white
+                                            : M3Theme.ink,
+                                      ),
                                 ),
                                 if (message.model != null) ...[
                                   const SizedBox(height: 4),
@@ -1175,6 +1183,12 @@ class _AiTutorScreenState extends State<AiTutorScreen>
   }
 
   Widget _buildComposer(BuildContext context) {
+    final scope = AppDependenciesScope.maybeOf(context);
+    final canLookup =
+        scope?.database != null &&
+        scope?.vocabulary != null &&
+        scope!.features.isVisible(Feature.vocabulary) &&
+        scope.fieldFeatures.isVisible(FieldFeature.vocabulary);
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(
@@ -1189,10 +1203,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
             children: [
               // Docked InputAccessoryView: Quick Contextual Action Chips (0px gap above composer)
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
                   border: Border(
@@ -1232,6 +1243,15 @@ class _AiTutorScreenState extends State<AiTutorScreen>
                                 GeminiTutorMode.guided,
                               ),
                       ),
+                      if (canLookup) ...[
+                        const SizedBox(width: 8),
+                        _QuickActionChip(
+                          label: 'ค้นคำในคลัง',
+                          icon: Icons.menu_book_outlined,
+                          isLoading: false,
+                          onTap: () => _openLocalLookup(scope),
+                        ),
+                      ],
                       const SizedBox(width: 8),
                       _QuickActionChip(
                         label: 'ขอคำอธิบาย',
@@ -1262,7 +1282,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
               ),
               // Text Composer
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: Row(
                   children: [
                     IconButton(
@@ -1317,6 +1337,54 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     );
   }
 
+  Future<void> _openLocalLookup(AppDependencies expected) async {
+    final String? owner;
+    try {
+      owner = await expected.readActiveOwnerId();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('เปิดคลังคำศัพท์ไม่ได้ ลองอีกครั้ง')),
+        );
+      }
+      return;
+    }
+    if (!mounted ||
+        owner == null ||
+        !identical(expected, AppDependenciesScope.maybeOf(context)) ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final changes = expected.watchActiveOwnerId();
+    final vocabulary = expected.vocabulary;
+    if (changes == null || vocabulary == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => StreamBuilder<String?>(
+        stream: changes,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: LinearProgressIndicator(),
+            );
+          }
+          if (snapshot.hasError ||
+              snapshot.data != owner ||
+              !identical(expected, AppDependenciesScope.maybeOf(context))) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('กรุณาปิดแล้วค้นหาใหม่สำหรับผู้เรียนปัจจุบัน'),
+            );
+          }
+          return _LocalLookupForm(vocabulary: vocabulary, owner: owner!);
+        },
+      ),
+    );
+  }
+
   String _geminiFailureText(GeminiFailureCode code) => switch (code) {
     GeminiFailureCode.missingKey =>
       '🔑 ยังไม่ได้ตั้งค่าผู้ช่วย กดไอคอนตั้งค่าด้านบนเพื่อเริ่มใช้งาน',
@@ -1354,6 +1422,74 @@ class _AiTutorScreenState extends State<AiTutorScreen>
 }
 
 /// Quick Action Chip widget for Codex Advisor (Card R4)
+class _LocalLookupForm extends StatefulWidget {
+  const _LocalLookupForm({required this.vocabulary, required this.owner});
+  final VocabularyUseCases vocabulary;
+  final String owner;
+  @override
+  State<_LocalLookupForm> createState() => _LocalLookupFormState();
+}
+
+class _LocalLookupFormState extends State<_LocalLookupForm> {
+  final _input = TextEditingController();
+  String _word = '';
+  void _search() {
+    setState(() => _word = _input.text.trim());
+    FocusScope.of(context).unfocus();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      20,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 20,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'ค้นคำในคลังบนเครื่อง',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _input,
+          maxLength: maxSpellingLength,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'คำศัพท์ภาษาอังกฤษ',
+            counterText: '',
+            suffixIcon: IconButton(
+              tooltip: 'ค้นหาคำศัพท์',
+              onPressed: _search,
+              icon: const Icon(Icons.search),
+            ),
+          ),
+          onSubmitted: (_) => _search(),
+        ),
+        if (_word.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          VocabularyLookupCard(
+            key: ValueKey((widget.owner, _word)),
+            vocabulary: widget.vocabulary,
+            owner: widget.owner,
+            word: _word,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 class _QuickActionChip extends StatelessWidget {
   const _QuickActionChip({
     required this.label,

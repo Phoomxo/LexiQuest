@@ -303,7 +303,7 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
 
     return [
       Card(
-        color: colors.primaryContainer,
+        color: colors.surface,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -341,6 +341,15 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
                 'เหรียญคงเหลือ ${account.balance} เหรียญ',
                 style: TextStyle(color: colors.onPrimaryContainer),
               ),
+              if (progress != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'ความผูกพันระดับ ${progress.bondLevel} · ดูแล ${progress.careActions} ครั้ง',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: M3Theme.mastery,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -386,9 +395,6 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
             child: const Text('ลองบันทึกอีกครั้ง'),
           ),
         const SizedBox(height: 12),
-        Text(
-          'ความผูกพันระดับ ${progress.bondLevel} · ดูแล ${progress.careActions} ครั้ง',
-        ),
         ListTile(
           leading: const Icon(Icons.style_outlined),
           title: const Text('ทบทวนคำศัพท์สะสมเหรียญ'),

@@ -176,6 +176,11 @@ void main() {
     expect(find.text('ephemeral'), findsOneWidget);
     expect(find.textContaining('ตอบผิด 2/3 ครั้ง'), findsOneWidget);
     expect(find.text('ทบทวนคำที่ถึงกำหนด (1)'), findsOneWidget);
+    await tester.tap(find.byTooltip('ฝึกคำว่า ephemeral'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<QuizScreen>(find.byType(QuizScreen)).wordIds, [
+      'word-1',
+    ]);
   });
 
   testWidgets('does not bypass hidden quiz and review features', (

@@ -1,10 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import '../config/m3_theme.dart';
 import '../features/voice/application/voice_use_cases.dart';
+import '../features/learning/application/learning_use_cases.dart';
+import '../runtime/field_feature.dart';
+import '../runtime/registries/feature_registry.dart';
+import '../widgets/vocabulary_lookup_card.dart';
 import '../navigation/app_routes.dart';
+import '../runtime/app_dependencies.dart';
 import '../voice/voice_models.dart';
 import '../widgets/adaptive_content_pane.dart';
 import 'cefr_station_exercise_screen.dart';
@@ -37,6 +44,31 @@ class CefrArticleReaderScreen extends StatefulWidget {
 }
 
 class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
+  AppDependencies? _scope;
+  StreamSubscription<String?>? _owners;
+  String? _ownerId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (!identical(scope, _scope)) {
+      unawaited(_owners?.cancel());
+      _scope = scope;
+      _ownerId = null;
+      void changed(String? owner) {
+        if (mounted && identical(scope, _scope) && owner != _ownerId) {
+          setState(() => _ownerId = owner);
+        }
+      }
+
+      _owners = scope?.watchActiveOwnerId()?.listen(
+        changed,
+        onError: (Object _) => changed(null),
+      );
+    }
+  }
+
   VoiceUseCases? _localVoice;
   String? _selected;
   bool _speaking = false;
@@ -125,6 +157,7 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
 
   @override
   void dispose() {
+    unawaited(_owners?.cancel());
     final voice = widget.voice ?? _localVoice;
     if (voice != null) {
       unawaited(voice.stop().catchError((Object _) {}));
@@ -146,32 +179,66 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text(widget.title, style: theme.textTheme.headlineSmall),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                  ),
+                  Chip(label: Text(widget.cefrLevel)),
+                ],
+              ),
               const SizedBox(height: 12),
               Text(
                 widget.showStationExercise
                     ? 'แตะคำเพื่อฟัง หรือเปิดความหมายของ platform'
                     : 'แตะคำเพื่อฟังเสียงอ่าน',
               ),
-              for (final line in widget.content.split('\n'))
-                if (line.trim().isEmpty)
-                  const SizedBox(height: 14)
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: [
-                        for (final token in line.split(RegExp(r'\s+')))
-                          if (token.isNotEmpty) _wordTile(token, line),
-                      ],
-                    ),
+              Card(
+                margin: const EdgeInsets.symmetric(vertical: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in widget.content.split('\n'))
+                        if (line.trim().isEmpty)
+                          const SizedBox(height: 14)
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              children: [
+                                for (final token in line.split(RegExp(r'\s+')))
+                                  if (token.isNotEmpty) _wordTile(token, line),
+                              ],
+                            ),
+                          ),
+                    ],
                   ),
+                ),
+              ),
               if (_selected case final word?)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text('คำที่เลือก $word'),
+                  child: switch ((_scope?.vocabulary, _ownerId)) {
+                    (final vocabulary?, final owner?)
+                        when _scope!.fieldFeatures.isVisible(
+                              FieldFeature.vocabulary,
+                            ) &&
+                            _scope!.features.isVisible(Feature.vocabulary) =>
+                      VocabularyLookupCard(
+                        key: ValueKey((owner, word, vocabulary)),
+                        vocabulary: vocabulary,
+                        owner: owner,
+                        word: word,
+                      ),
+                    _ => Text('คำที่เลือก $word'),
+                  },
                 ),
               if (_voiceFailed)
                 Semantics(
@@ -179,6 +246,20 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
                   child: const Text('เปิดเสียงไม่ได้ อ่านต่อจากข้อความได้'),
                 ),
               const SizedBox(height: 16),
+              if ((_scope?.learning, _ownerId) case (
+                final learning?,
+                final owner?,
+              ))
+                _ReadingCompletion(
+                  key: ValueKey((owner, _documentId, learning)),
+                  ownerId: owner,
+                  documentId: _documentId,
+                  position: widget.content
+                      .split('\n')
+                      .where((line) => line.trim().isNotEmpty)
+                      .length,
+                  learning: learning,
+                ),
               if (widget.showStationExercise) ...[
                 OutlinedButton(
                   onPressed: _speaking ? null : _openPlatform,
@@ -206,6 +287,9 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
     );
   }
 
+  String get _documentId =>
+      'cefr:${sha256.convert(utf8.encode(jsonEncode([widget.cefrLevel, widget.title, widget.content])))}';
+
   Widget _wordTile(String token, String line) {
     final word = token.replaceAll(RegExp(r'[^a-zA-Z]'), '');
     final selected = word == _selected;
@@ -215,13 +299,95 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         backgroundColor: selected
-            ? Theme.of(context).colorScheme.secondaryContainer
+            ? const Color(0xFFFFEFCA)
+            : widget.showStationExercise && word.toLowerCase() == 'platform'
+            ? const Color(0xFFEEF2FF)
             : null,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
       ),
       child: Text(token, style: Theme.of(context).textTheme.bodyLarge),
     );
   }
+}
+
+class _ReadingCompletion extends StatefulWidget {
+  const _ReadingCompletion({
+    super.key,
+    required this.learning,
+    required this.ownerId,
+    required this.documentId,
+    required this.position,
+  });
+  final LearningUseCases learning;
+  final String ownerId;
+  final String documentId;
+  final int position;
+  @override
+  State<_ReadingCompletion> createState() => _ReadingCompletionState();
+}
+
+class _ReadingCompletionState extends State<_ReadingCompletion> {
+  late Future<bool> _completion = _read();
+  bool _saving = false;
+  bool _saveFailed = false;
+
+  Future<bool> _read() async =>
+      (await widget.learning.loadReadingProgress(
+        documentId: widget.documentId,
+        documentRevision: 1,
+        expectedOwnerId: widget.ownerId,
+      ))?.isCompleted ??
+      false;
+
+  Future<void> _finish() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      final completed = await _read();
+      if (!mounted) return;
+      if (!completed) {
+        await widget.learning.saveReadingProgress(
+          expectedOwnerId: widget.ownerId,
+          documentId: widget.documentId,
+          documentRevision: 1,
+          position: widget.position,
+          isCompleted: true,
+        );
+      }
+      if (mounted) setState(() => _completion = _read());
+    } catch (_) {
+      if (mounted) setState(() => _saveFailed = true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _completion,
+    builder: (context, snapshot) {
+      final completed = snapshot.data == true;
+      return OutlinedButton.icon(
+        icon: Icon(completed ? Icons.check_circle : Icons.bookmark_outline),
+        label: Text(
+          completed
+              ? 'อ่านจบแล้ว'
+              : snapshot.hasError || _saveFailed
+              ? 'ลองบันทึกการอ่านอีกครั้ง'
+              : 'บันทึกว่าอ่านจบแล้ว',
+        ),
+        onPressed:
+            completed ||
+                _saving ||
+                snapshot.connectionState == ConnectionState.waiting
+            ? null
+            : _finish,
+      );
+    },
+  );
 }
 
 class _PlatformInContext extends StatefulWidget {

@@ -107,6 +107,7 @@ final class DriftVocabularyRepository implements VocabularyRepository {
                     words.normalizedMeaning.like(pattern, escapeChar: r'\')),
           )
           ..orderBy([
+            OrderingTerm.desc(words.normalizedSpelling.equals(normalizedQuery)),
             OrderingTerm.asc(words.normalizedSpelling),
             OrderingTerm.asc(words.id),
           ])
