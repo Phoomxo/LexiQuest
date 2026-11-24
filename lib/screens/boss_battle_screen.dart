@@ -272,8 +272,9 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
           solved: _stageWords.length,
           total: _stageWords.length,
         );
-        if (!mounted || _invalid || ModalRoute.isCurrentOf(context) != true)
+        if (!mounted || _invalid || ModalRoute.isCurrentOf(context) != true) {
           return;
+        }
       } on Object {
         if (mounted && !_invalid) {
           setState(

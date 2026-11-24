@@ -51,6 +51,7 @@ final class DriftLearningRepository
        ),
        rewardProjections = DriftRewardProjectionRebuilder(database);
 
+  @override
   final db.AppDatabase database;
   final TrustedQuestAnswerCatalog? questCatalog;
   final bool Function()? questVisible;
@@ -486,6 +487,7 @@ final class DriftLearningRepository
     return OriginalAnswerMetadata(calendar: calendar, quest: intent);
   }
 
+  @override
   Future<void> _requireActiveOwner(String ownerId) async {
     final owner =
         await (database.select(database.localOwners)..where(
