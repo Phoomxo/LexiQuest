@@ -1,3 +1,4 @@
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -21,8 +22,7 @@ val releaseSigningReady = keystoreProperties["storeFile"] != null &&
 android {
     namespace = "com.lexiquest.app"
     compileSdk = flutter.compileSdkVersion
-    // Pinned because the APK integrity gate verifies locally compiled LiteRT
-    // custom-op binaries byte-for-byte.
+    // The APK integrity gate pins the native LiteRT shim from this toolchain.
     ndkVersion = "28.2.13676358"
 
     compileOptions {
@@ -62,6 +62,21 @@ android {
             )
         }
     }
+}
+
+val liteRtProject = rootProject.project(":flutter_litert")
+val pinnedNdkVersion = android.ndkVersion
+val liteRtCmakeHook = rootProject.file("cmake/reproducible-litert.cmake")
+val liteRtCmakeStaging = rootProject.file(".cxx/flutter_litert")
+liteRtProject.pluginManager.withPlugin("com.android.library") {
+    liteRtProject.extensions.getByType(LibraryAndroidComponentsExtension::class.java)
+        .finalizeDsl { library ->
+            library.ndkVersion = pinnedNdkVersion
+            library.externalNativeBuild.cmake.buildStagingDirectory = liteRtCmakeStaging
+            library.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                "-DCMAKE_PROJECT_INCLUDE:FILEPATH=${liteRtCmakeHook.invariantSeparatorsPath}",
+            )
+        }
 }
 
 gradle.taskGraph.whenReady {

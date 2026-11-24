@@ -55,7 +55,7 @@ $expectedLibraries = [ordered]@{
     'lib/arm64-v8a/libtensorflowlite_jni.so' =
         '3BA28CE98B0E6AB7E417B9CC8D9AD0E7E1616EF86DD83CF1EA16EF109A029FA4'
     'lib/arm64-v8a/libtflite_custom_ops.so' =
-        'DCAF40FC640C99413DCD8652FB6C3B6F65CDAC50AF001922CB162C155B4E407F'
+        '49C839082F66345330EAFE55A76AAFDFBD83A0CBF43018917C96372948A58D87'
     'lib/armeabi-v7a/libLiteRt.so' =
         '836EE7A2321C9453F02658B6774FC4C5951716432B450BA6BC4E9A94FE524E6C'
     'lib/armeabi-v7a/libtensorflowlite_gpu_jni.so' =
@@ -63,7 +63,7 @@ $expectedLibraries = [ordered]@{
     'lib/armeabi-v7a/libtensorflowlite_jni.so' =
         '5C3280CBA72ED9563CFA47C39B79670BC8F4C2ED26FF545874B33DBA805D8E4B'
     'lib/armeabi-v7a/libtflite_custom_ops.so' =
-        '43135F9C6E328D6F9597AF213AAF9333ABCCFE2CEECE228817E5854624BF77C6'
+        'D5D52DF4FC9A7B8EC61A044E30FDCA4E48E4E33DB9AA8582432F67A390E2997C'
     'lib/x86_64/libLiteRt.so' =
         '6D5B2F35D536A3B2D38B26D26328CC9C259133EF2AA0413EC554CD7EF84F6604'
     'lib/x86_64/libtensorflowlite_gpu_jni.so' =
@@ -71,20 +71,18 @@ $expectedLibraries = [ordered]@{
     'lib/x86_64/libtensorflowlite_jni.so' =
         'F0B4F69DD1EC93E289A2A47CBF8623FF9403C1C71E72616B12FC25BA2D284A88'
     'lib/x86_64/libtflite_custom_ops.so' =
-        '52143132085C15890859DB7DE74316AF109EC5A95D3F2C131131F33986A8B42F'
+        '534EBF9C6E5B201BFB11B6F165B8DEAC0C8F8B15DF1F5DAE4A2327437FBCA338'
 }
 
 if ($resolvedBuildMode -eq 'Release') {
-    # flutter_litert compiles this project-owned JNI shim as RelWithDebInfo for
-    # release while the vendor LiteRT binaries remain byte-identical. Pin the
-    # reproducible release outputs separately instead of applying debug hashes
-    # to a correctly optimized release APK.
+    # flutter_litert compiles the Release shim as RelWithDebInfo. Its full-file
+    # hashes were reproduced in two build roots with the CMake prefix maps.
     $expectedLibraries['lib/arm64-v8a/libtflite_custom_ops.so'] =
-        '570E067F5EED5F3EB27C653D7650CB65846FECED0F5A4543CBFF80260493B10E'
+        '4C375D4001CD0EA17B7793EC1A8E59CBF0A189F2553FB07C88C866DDC3F354A1'
     $expectedLibraries['lib/armeabi-v7a/libtflite_custom_ops.so'] =
-        'ED8A789CDE1266E388818DFA259101628942D336AF4B1A2D7D4264571D923FAB'
+        '427F8C1784139A84EB2EE7C3FDA0964E6A7FA9441C5CFADB96991F46257E7F6A'
     $expectedLibraries['lib/x86_64/libtflite_custom_ops.so'] =
-        'B1E7A49EE12AEF57A65717536F205E4D0E6E17DE857A5BD4B75F02EEF9328D95'
+        'F0C7A82F88ABA4C1FD84A286D4C0E345E90D150C7EB069AE22CFCD11904B6A8C'
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
