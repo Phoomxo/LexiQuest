@@ -27,6 +27,8 @@ import '../navigation/app_routes.dart';
 
 enum QuizWordSelectionMode { weakness, sourcePractice }
 
+typedef _ClozeToken = ({QuizQuestion question, String option});
+
 class QuizScreen extends StatefulWidget {
   const QuizScreen({
     super.key,
@@ -1097,20 +1099,23 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               QuizPromptKind.meaningChoice => 'เลือกคำแปลที่ตรงกับคำศัพท์',
               QuizPromptKind.spellingChoice => 'เลือกคำอังกฤษที่ตรงกับความหมาย',
               QuizPromptKind.definitionChoice => 'โจทย์นิยามภาษาอังกฤษ',
-              QuizPromptKind.clozeChoice => 'เลือกคำที่หายไป',
+              QuizPromptKind.clozeChoice =>
+                selectBeforeChecking && !_answered
+                    ? 'แตะคำตอบ หรือแตะค้างแล้วลากลงช่องว่าง'
+                    : 'เลือกคำที่หายไป',
               QuizPromptKind.clozeTyped => 'พิมพ์คำที่หายไป',
               QuizPromptKind.wordScramble => 'เรียงตัวอักษรให้ตรงกับความหมาย',
               QuizPromptKind.sentenceScramble => 'เรียงคำให้ตรงกับความหมาย',
             }),
             const SizedBox(height: 12),
-            Text(
-              question.promptText.replaceFirst(
-                '____',
-                _clozeDraftOption ?? '____',
+            if (selectBeforeChecking && !_answered)
+              _buildClozePrompt(question)
+            else
+              Text(
+                question.promptText,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
             if (isScramble) ...[
               const SizedBox(height: 16),
               ScrambleTiles(
@@ -1200,16 +1205,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 runSpacing: 8,
                 children: [
                   for (final option in question.options)
-                    ChoiceChip(
-                      label: Text(option),
-                      selected: option == _clozeDraftOption,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      onSelected: _saving || _attemptId != null
-                          ? null
-                          : (selected) => setState(() {
-                              _clozeDraftOption = selected ? option : null;
-                            }),
-                    ),
+                    _buildClozeChoice(question, option),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1350,6 +1346,115 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   String _scrambleFeedback(bool sentence) => _responseCorrect
       ? (sentence ? 'เรียงได้ถูกต้อง' : 'สะกดถูกแล้ว')
       : (sentence ? 'ลองสลับตำแหน่งคำ' : 'ลองอีกตัวหนึ่ง');
+
+  Widget _buildClozePrompt(QuizQuestion question) {
+    final prompt = question.promptText.split('____');
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final draft = _clozeDraftOption;
+    return Semantics(
+      label: '${prompt.first}${draft ?? 'ช่องว่าง'}${prompt.last}',
+      excludeSemantics: true,
+      liveRegion: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: prompt.first),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: DragTarget<_ClozeToken>(
+                key: const ValueKey('cloze-gap-target'),
+                onWillAcceptWithDetails: (details) =>
+                    identical(question, details.data.question) &&
+                    _canEditClozeDraft(question, details.data.option),
+                onAcceptWithDetails: (details) =>
+                    _editClozeDraft(details.data.question, details.data.option),
+                builder: (context, candidates, _) {
+                  final highlighted = candidates.isNotEmpty || draft != null;
+                  return Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 72,
+                      minHeight: 48,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: highlighted
+                          ? colors.primaryContainer
+                          : colors.surfaceContainerHighest,
+                      border: Border.all(
+                        color: candidates.isNotEmpty
+                            ? colors.primary
+                            : colors.outline,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      draft ?? '____',
+                      textAlign: TextAlign.center,
+                      textScaler: TextScaler.noScaling,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: highlighted
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            TextSpan(text: prompt.last),
+          ],
+        ),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.headlineMedium,
+      ),
+    );
+  }
+
+  Widget _buildClozeChoice(QuizQuestion question, String option) {
+    final enabled = !_saving && _attemptId == null;
+    final chip = ChoiceChip(
+      label: Text(option),
+      selected: option == _clozeDraftOption,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      onSelected: enabled
+          ? (selected) => _editClozeDraft(question, selected ? option : null)
+          : null,
+    );
+    if (!enabled) return chip;
+    return LongPressDraggable<_ClozeToken>(
+      data: (question: question, option: option),
+      maxSimultaneousDrags: 1,
+      hapticFeedbackOnStart: false,
+      feedback: Material(
+        type: MaterialType.transparency,
+        child: Chip(label: Text(option)),
+      ),
+      child: chip,
+    );
+  }
+
+  bool _canEditClozeDraft(QuizQuestion question, String? option) =>
+      !_answered &&
+      !_saving &&
+      _attemptId == null &&
+      _current(_generation) &&
+      identical(_session?.questions[_index], question) &&
+      _clozeDraftOption != option &&
+      (option == null || question.options.contains(option));
+
+  void _editClozeDraft(QuizQuestion question, String? option) {
+    if (!_canEditClozeDraft(question, option)) return;
+    setState(() => _clozeDraftOption = option);
+    if (option != null &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      HapticFeedback.lightImpact().ignore();
+    }
+  }
 
   void _openSentence(
     BuildContext from,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +24,14 @@ class CrosswordScreen extends StatefulWidget {
 }
 
 class _CrosswordScreenState extends State<CrosswordScreen> {
+  static final _englishLetters = FilteringTextInputFormatter.allow(
+    RegExp('[a-zA-Z]'),
+  );
+  static final _letterEdit = TextInputFormatter.withFunction((before, after) {
+    final filtered = _englishLetters.formatEditUpdate(before, after);
+    return filtered.text.isEmpty && after.text.isNotEmpty ? before : filtered;
+  });
+
   final _puzzle = CrosswordPuzzle();
   final _contentScroll = ScrollController();
   final _letterInput = TextEditingController();
@@ -64,16 +73,18 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
     unawaited(HapticFeedback.selectionClick());
   }
 
-  void _changeLetter(String input) {
+  void _changeLetter(String input, {bool fromKeyboard = false}) {
+    final changed = input.isEmpty ? _puzzle.erase() : _puzzle.enter(input);
     setState(() {
-      if (input.isEmpty) {
-        _puzzle.erase();
-      } else {
-        _puzzle.enter(input);
-      }
-      _feedback = null;
+      if (changed) _feedback = null;
       _loadActiveLetter();
     });
+    if (changed &&
+        fromKeyboard &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      HapticFeedback.lightImpact().ignore();
+    }
   }
 
   void _loadActiveLetter() {
@@ -238,15 +249,14 @@ class _CrosswordScreenState extends State<CrosswordScreen> {
                   textInputAction: TextInputAction.done,
                   autocorrect: false,
                   enableSuggestions: false,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                  ],
+                  inputFormatters: [_letterEdit],
                   decoration: InputDecoration(
                     labelText:
                         'ตัวอักษรช่อง ${_cellPosition(_puzzle.activeCell)}',
                     border: const OutlineInputBorder(),
                   ),
-                  onChanged: _changeLetter,
+                  onChanged: (input) =>
+                      _changeLetter(input, fromKeyboard: true),
                   onSubmitted: (_) => _check(),
                 ),
               ),

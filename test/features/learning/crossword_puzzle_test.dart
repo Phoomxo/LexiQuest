@@ -53,4 +53,17 @@ void main() {
     expect(puzzle.suggestions, isEmpty);
     expect(puzzle.letterAt(0), isNull);
   });
+
+  test('reports accepted board edits and suppresses unchanged input', () {
+    final puzzle = CrosswordPuzzle();
+    expect(puzzle.enter('7!?'), isFalse);
+    expect(puzzle.erase(), isFalse);
+    expect(puzzle.enter('train'), isTrue);
+    expect(puzzle.enter('n'), isFalse);
+    expect(puzzle.erase(), isTrue);
+    expect(puzzle.enter('n'), isTrue);
+    puzzle.selectClue(CrosswordPuzzle.travel.first);
+    expect(puzzle.enter('t'), isTrue);
+    expect(puzzle.activeCell, 1);
+  });
 }

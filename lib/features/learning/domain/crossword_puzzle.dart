@@ -106,28 +106,32 @@ final class CrosswordPuzzle {
     _activeCell = cell;
   }
 
-  void enter(String input) {
+  bool enter(String input) {
     final cells = activeClue.cells.toList();
-    var index = cells.indexOf(activeCell);
+    final start = cells.indexOf(activeCell);
+    var index = start;
+    var changed = false;
     for (final letter in input.split('')) {
       if (!_englishLetter.hasMatch(letter)) continue;
-      _write(cells[index], letter.toUpperCase());
+      if (_write(cells[index], letter.toUpperCase())) changed = true;
       if (index == cells.length - 1) break;
       index++;
     }
     _activeCell = cells[index];
+    return changed || index != start;
   }
 
-  void erase() => _write(activeCell, null);
+  bool erase() => _write(activeCell, null);
 
-  void _write(int cell, String? letter) {
-    if (_letters[cell] == letter) return;
+  bool _write(int cell, String? letter) {
+    if (_letters[cell] == letter) return false;
     _checked.remove(cell);
     if (letter == null) {
       _letters.remove(cell);
     } else {
       _letters[cell] = letter;
     }
+    return true;
   }
 
   void check() {

@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
@@ -11,6 +12,18 @@ void main() {
   testWidgets(
     'plays with the system text field at 200% and saves a solved word',
     (tester) async {
+      final impacts = <MethodCall>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.lightImpact') {
+          impacts.add(call);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = const Size(390, 844);
@@ -62,14 +75,41 @@ void main() {
         final field = tester.widget<TextField>(input);
         expect(field.keyboardType, TextInputType.text);
         expect(field.focusNode!.hasFocus, isTrue);
+        await tester.enterText(input, '7');
+        await tester.pump();
+        expect(impacts, isEmpty);
         await tester.enterText(input, 'rain');
         await tester.pump();
+        expect(impacts, hasLength(1));
+
+        final controller = field.controller!;
+        expect(controller.text, 'N');
+        tester.testTextInput.updateEditingValue(
+          controller.value.copyWith(
+            selection: const TextSelection.collapsed(offset: 1),
+          ),
+        );
+        await tester.pump();
+        await tester.enterText(input, '7');
+        await tester.pump();
+        expect(controller.text, 'N');
+        await tester.enterText(input, 'n');
+        await tester.pump();
+        expect(impacts, hasLength(1));
+
+        await tester.enterText(input, '');
+        await tester.pump();
+        expect(controller.text, isEmpty);
+        await tester.enterText(input, 'n');
+        await tester.pump();
+        expect(impacts, hasLength(3));
 
         tester.view.resetViewInsets();
         await tester.pump();
         await _tap(tester, find.byKey(const ValueKey('crossword-cell-0')));
         await tester.enterText(input, 't');
         await tester.pump();
+        expect(impacts, hasLength(4));
         await _tap(tester, find.text('ตรวจตัวอักษร'));
         await _tap(tester, find.text('เก็บคำ TRAIN'));
         await _tap(tester, find.text('ชุดการเดินทาง'));
@@ -89,6 +129,7 @@ void main() {
         await tester.runAsync(database.close);
       }
     },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 }
 

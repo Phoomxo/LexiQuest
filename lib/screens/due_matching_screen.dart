@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -136,8 +137,9 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
       _busy = true;
       _error = null;
     });
+    final AnswerRecordResult result;
     try {
-      await widget.learning.recordAnswer(
+      result = await widget.learning.recordAnswer(
         sessionId: round.sessionId,
         wordId: left.id,
         promptMode: 'meaningChoice',
@@ -160,6 +162,11 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
     if (!mounted || _invalidated) return;
     if (correct) {
       unawaited(SystemSound.play(SystemSoundType.click));
+      if (result.inserted &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) {
+        HapticFeedback.lightImpact().ignore();
+      }
     } else {
       unawaited(HapticFeedback.mediumImpact());
     }

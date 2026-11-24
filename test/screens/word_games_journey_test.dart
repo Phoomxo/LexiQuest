@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
@@ -36,80 +39,89 @@ void main() {
     }
   });
 
-  testWidgets('due matching records real answers and updates SRS at 200%', (
-    tester,
-  ) async {
-    final fixture = _Fixture();
-    try {
-      await fixture.openHome(tester);
-      const pairs = [
-        ('station', 'สถานีรถไฟ'),
-        ('platform', 'ชานชาลา'),
-        ('luggage', 'สัมภาระ'),
-        ('receipt', 'ใบเสร็จ'),
-      ];
-      await _withFrames(tester, 'four due words', () async {
-        final owner = await fixture.owners.getOrCreateActiveOwner();
-        for (final (spelling, meaning) in pairs) {
-          final word = await fixture.vocabulary.createWord(
-            CreateWordCommand(
-              categoryId: fixture.categoryId,
-              spelling: spelling,
-              meaning: meaning,
-              partOfSpeech: 'noun',
-            ),
+  testWidgets(
+    'due matching records real answers and updates SRS at 200%',
+    (tester) async {
+      final lightImpacts = _recordLightImpacts(tester);
+      final fixture = _Fixture();
+      try {
+        await fixture.openHome(tester);
+        const pairs = [
+          ('station', 'สถานีรถไฟ'),
+          ('platform', 'ชานชาลา'),
+          ('luggage', 'สัมภาระ'),
+          ('receipt', 'ใบเสร็จ'),
+        ];
+        await _withFrames(tester, 'four due words', () async {
+          final owner = await fixture.owners.getOrCreateActiveOwner();
+          for (final (spelling, meaning) in pairs) {
+            final word = await fixture.vocabulary.createWord(
+              CreateWordCommand(
+                categoryId: fixture.categoryId,
+                spelling: spelling,
+                meaning: meaning,
+                partOfSpeech: 'noun',
+              ),
+            );
+            await fixture.database
+                .into(fixture.database.srsStates)
+                .insert(
+                  SrsStatesCompanion.insert(
+                    id: 'due:${word.id}',
+                    ownerId: owner.id,
+                    wordId: word.id,
+                    dueAtUtcMs: fixture.now.millisecondsSinceEpoch,
+                    algorithmVersion: 1,
+                  ),
+                );
+          }
+        });
+        await _openGames(tester);
+        await _tap(tester, 'จับคู่คำที่ถึงเวลาทบทวน');
+        final initialImpacts = lightImpacts.length;
+        await _tap(tester, 'station');
+        await _tap(tester, 'ชานชาลา');
+        await _wait(tester, find.text('คู่นี้ยังไม่ตรงกัน เหลือ 2 หัวใจ'));
+        expect(lightImpacts, hasLength(initialImpacts));
+        for (final (index, (spelling, meaning)) in pairs.indexed) {
+          await _tap(tester, spelling);
+          await _tap(tester, meaning);
+          await _wait(
+            tester,
+            find.text('$spelling จับคู่กับ $meaning ถูกต้อง'),
           );
-          await fixture.database
-              .into(fixture.database.srsStates)
-              .insert(
-                SrsStatesCompanion.insert(
-                  id: 'due:${word.id}',
-                  ownerId: owner.id,
-                  wordId: word.id,
-                  dueAtUtcMs: fixture.now.millisecondsSinceEpoch,
-                  algorithmVersion: 1,
-                ),
-              );
+          expect(lightImpacts, hasLength(initialImpacts + index + 1));
         }
-      });
-      await _openGames(tester);
-      await _tap(tester, 'จับคู่คำที่ถึงเวลาทบทวน');
-      await _tap(tester, 'station');
-      await _tap(tester, 'ชานชาลา');
-      await _wait(tester, find.text('คู่นี้ยังไม่ตรงกัน เหลือ 2 หัวใจ'));
-      for (final (spelling, meaning) in pairs) {
-        await _tap(tester, spelling);
-        await _tap(tester, meaning);
-        await _wait(tester, find.text('$spelling จับคู่กับ $meaning ถูกต้อง'));
+        await _wait(tester, find.text('บันทึกผลรอบจับคู่แล้ว'));
+        expect(tester.takeException(), isNull);
+        await _withFrames(tester, 'matching session and projections', () async {
+          final attempts = await fixture.database
+              .select(fixture.database.answerAttempts)
+              .get();
+          expect(attempts, hasLength(5));
+          expect(attempts.where((attempt) => attempt.isCorrect), hasLength(4));
+          final session = await fixture.database
+              .select(fixture.database.learningSessions)
+              .getSingle();
+          expect(session.activityType, 'dueMatching');
+          expect(session.state, 'completed');
+          final states = await fixture.database
+              .select(fixture.database.srsStates)
+              .get();
+          expect(states, hasLength(4));
+          expect(
+            states.every(
+              (state) => state.dueAtUtcMs > fixture.now.millisecondsSinceEpoch,
+            ),
+            isTrue,
+          );
+        });
+      } finally {
+        await fixture.close(tester);
       }
-      await _wait(tester, find.text('บันทึกผลรอบจับคู่แล้ว'));
-      expect(tester.takeException(), isNull);
-      await _withFrames(tester, 'matching session and projections', () async {
-        final attempts = await fixture.database
-            .select(fixture.database.answerAttempts)
-            .get();
-        expect(attempts, hasLength(5));
-        expect(attempts.where((attempt) => attempt.isCorrect), hasLength(4));
-        final session = await fixture.database
-            .select(fixture.database.learningSessions)
-            .getSingle();
-        expect(session.activityType, 'dueMatching');
-        expect(session.state, 'completed');
-        final states = await fixture.database
-            .select(fixture.database.srsStates)
-            .get();
-        expect(states, hasLength(4));
-        expect(
-          states.every(
-            (state) => state.dueAtUtcMs > fixture.now.millisecondsSinceEpoch,
-          ),
-          isTrue,
-        );
-      });
-    } finally {
-      await fixture.close(tester);
-    }
-  });
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
 
   testWidgets('a set without an authored sentence stays in context', (
     tester,
@@ -183,44 +195,82 @@ void main() {
     }
   });
 
-  testWidgets('a four-choice cloze fills the gap before recording the answer', (
-    tester,
-  ) async {
-    final fixture = _Fixture();
-    try {
-      await fixture.openHome(tester, includePlatform: true);
-      await _withFrames(tester, 'extra authored cloze choices', () async {
-        for (final (spelling, meaning) in [
-          ('luggage', 'สัมภาระ'),
-          ('receipt', 'ใบเสร็จ'),
-        ]) {
-          await fixture.vocabulary.createWord(
-            CreateWordCommand(
-              categoryId: fixture.categoryId,
-              spelling: spelling,
-              meaning: meaning,
-              partOfSpeech: 'noun',
-            ),
-          );
-        }
-      });
-      await _tap(tester, 'ดูแบบฝึกทั้งหมด');
-      await _tap(tester, 'เติมคำในประโยคแบบเลือก');
-      await _tap(tester, _categoryName);
-      await _tapVisible(tester, find.widgetWithText(ChoiceChip, 'platform'));
-      await _wait(tester, find.text('The train is at platform two.'));
-      Future<List<AnswerAttempt>> attempts() =>
-          fixture.database.select(fixture.database.answerAttempts).get();
-      expect(await _withFrames(tester, 'cloze preview', attempts), isEmpty);
-      await _tap(tester, 'ตรวจคำตอบ');
-      await _wait(tester, find.text('เติมคำได้ถูกต้อง'));
-      final saved = await _withFrames(tester, 'cloze confirmation', attempts);
-      expect(saved.single.isCorrect, isTrue);
-      expect(saved.single.promptMode, 'clozeChoice');
-    } finally {
-      await fixture.close(tester);
-    }
-  });
+  testWidgets(
+    'a four-choice cloze accepts a tap and a drop before saving',
+    (tester) async {
+      final lightImpacts = _recordLightImpacts(tester);
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      final fixture = _Fixture();
+      try {
+        await fixture.openHome(tester, includePlatform: true);
+        await _withFrames(tester, 'extra authored cloze choices', () async {
+          for (final (spelling, meaning) in [
+            ('luggage', 'สัมภาระ'),
+            ('receipt', 'ใบเสร็จ'),
+          ]) {
+            await fixture.vocabulary.createWord(
+              CreateWordCommand(
+                categoryId: fixture.categoryId,
+                spelling: spelling,
+                meaning: meaning,
+                partOfSpeech: 'noun',
+              ),
+            );
+          }
+        });
+        await _tap(tester, 'ดูแบบฝึกทั้งหมด');
+        await _tap(tester, 'เติมคำในประโยคแบบเลือก');
+        await _tap(tester, _categoryName);
+        final gap = find.byKey(const ValueKey('cloze-gap-target'));
+        final ticket = find.widgetWithText(ChoiceChip, 'ticket');
+        final platform = find.widgetWithText(ChoiceChip, 'platform');
+        final initialImpacts = lightImpacts.length;
+        await _tapVisible(tester, ticket);
+        expect(
+          find.descendant(of: gap, matching: find.text('ticket')),
+          findsOneWidget,
+        );
+        expect(lightImpacts, hasLength(initialImpacts + (android ? 1 : 0)));
+
+        await _dropClozeChoice(tester, ticket, gap);
+        expect(lightImpacts, hasLength(initialImpacts + (android ? 1 : 0)));
+        await _dropClozeChoice(
+          tester,
+          platform,
+          gap,
+          whileDragging: () {
+            expect(lightImpacts, hasLength(initialImpacts + (android ? 1 : 0)));
+            expect(
+              find.descendant(of: gap, matching: find.text('ticket')),
+              findsOneWidget,
+            );
+          },
+        );
+        expect(
+          find.descendant(of: gap, matching: find.text('platform')),
+          findsOneWidget,
+        );
+        expect(lightImpacts, hasLength(initialImpacts + (android ? 2 : 0)));
+
+        Future<List<AnswerAttempt>> attempts() =>
+            fixture.database.select(fixture.database.answerAttempts).get();
+        expect(await _withFrames(tester, 'cloze preview', attempts), isEmpty);
+        await _tap(tester, 'ตรวจคำตอบ');
+        await _wait(tester, find.text('เติมคำได้ถูกต้อง'));
+        final saved = await _withFrames(tester, 'cloze confirmation', attempts);
+        expect(saved.single.isCorrect, isTrue);
+        expect(saved.single.promptMode, 'clozeChoice');
+        expect(lightImpacts, hasLength(initialImpacts + (android ? 3 : 1)));
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.close(tester);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
 
   testWidgets(
     'word and sentence games retry, save real results and return to choices at 200%',
@@ -505,6 +555,41 @@ Future<void> _tapVisible(WidgetTester tester, Finder target) async {
   await tester.tap(target.hitTestable().first);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+List<MethodCall> _recordLightImpacts(WidgetTester tester) {
+  final calls = <MethodCall>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'HapticFeedback.vibrate' &&
+        call.arguments == 'HapticFeedbackType.lightImpact') {
+      calls.add(call);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return calls;
+}
+
+Future<void> _dropClozeChoice(
+  WidgetTester tester,
+  Finder choice,
+  Finder gap, {
+  VoidCallback? whileDragging,
+}) async {
+  await tester.ensureVisible(choice);
+  await tester.pump();
+  expect(choice.hitTestable(), findsOneWidget);
+  expect(gap.hitTestable(), findsOneWidget);
+  final gesture = await tester.startGesture(tester.getCenter(choice));
+  await tester.pump(kLongPressTimeout);
+  await gesture.moveTo(tester.getCenter(gap));
+  await tester.pump();
+  whileDragging?.call();
+  await gesture.up();
+  await tester.pump();
 }
 
 Future<void> _wait(WidgetTester tester, Finder target) => _waitFor(
