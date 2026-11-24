@@ -17,6 +17,8 @@ import 'package:timezone/data/latest_all.dart' as timezone_data;
 
 import '../config/app_config.dart';
 import '../data/local/app_database.dart';
+import '../features/feline/application/feline_care_use_cases.dart';
+import '../features/feline/data/drift_feline_care_repository.dart';
 import '../firebase_options.dart';
 import '../features/account/application/account_use_cases.dart';
 import '../features/account/data/firebase_account_gateway.dart';
@@ -609,6 +611,10 @@ final class AppBootstrap {
       associativeLearning: DriftAssociativeLearningAdapter(database),
       progress: progress,
       rewards: rewards,
+      felineCare: FelineCareUseCases(
+        repository: DriftFelineCareRepository(database),
+        nowUtc: () => DateTime.now().toUtc(),
+      ),
       exports: exports,
       saveAchievementCard: exportStore.saveAchievementCard,
       vocabulary: vocabulary,

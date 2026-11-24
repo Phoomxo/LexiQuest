@@ -915,6 +915,11 @@ const _insertLegacyAnswer =
 
 Future<void> _seedEveryOwnerScopedTable(AppDatabase database) async {
   await database.customInsert(
+    "INSERT INTO feline_progress_events "
+    "(id, owner_id, kind, occurred_at_utc_ms) "
+    "VALUES ('feline-1','guest-owner','feed',10)",
+  );
+  await database.customInsert(
     "INSERT INTO research_consents VALUES "
     "('consent-1', 'guest-owner', 1, 'accepted', 10, NULL)",
   );

@@ -23056,6 +23056,387 @@ class ArchivedV25RecordsCompanion extends UpdateCompanion<ArchivedV25Record> {
   }
 }
 
+class $FelineProgressEventsTable extends FelineProgressEvents
+    with TableInfo<$FelineProgressEventsTable, FelineProgressEvent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FelineProgressEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES local_owners (id)',
+    ),
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _referenceIdMeta = const VerificationMeta(
+    'referenceId',
+  );
+  @override
+  late final GeneratedColumn<String> referenceId = GeneratedColumn<String>(
+    'reference_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurredAtUtcMsMeta = const VerificationMeta(
+    'occurredAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> occurredAtUtcMs = GeneratedColumn<int>(
+    'occurred_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    ownerId,
+    kind,
+    referenceId,
+    occurredAtUtcMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'feline_progress_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FelineProgressEvent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('reference_id')) {
+      context.handle(
+        _referenceIdMeta,
+        referenceId.isAcceptableOrUnknown(
+          data['reference_id']!,
+          _referenceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('occurred_at_utc_ms')) {
+      context.handle(
+        _occurredAtUtcMsMeta,
+        occurredAtUtcMs.isAcceptableOrUnknown(
+          data['occurred_at_utc_ms']!,
+          _occurredAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtUtcMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {referenceId},
+  ];
+  @override
+  FelineProgressEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FelineProgressEvent(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      referenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reference_id'],
+      ),
+      occurredAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}occurred_at_utc_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $FelineProgressEventsTable createAlias(String alias) {
+    return $FelineProgressEventsTable(attachedDatabase, alias);
+  }
+}
+
+class FelineProgressEvent extends DataClass
+    implements Insertable<FelineProgressEvent> {
+  final String id;
+  final String ownerId;
+  final String kind;
+  final String? referenceId;
+  final int occurredAtUtcMs;
+  const FelineProgressEvent({
+    required this.id,
+    required this.ownerId,
+    required this.kind,
+    this.referenceId,
+    required this.occurredAtUtcMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['owner_id'] = Variable<String>(ownerId);
+    map['kind'] = Variable<String>(kind);
+    if (!nullToAbsent || referenceId != null) {
+      map['reference_id'] = Variable<String>(referenceId);
+    }
+    map['occurred_at_utc_ms'] = Variable<int>(occurredAtUtcMs);
+    return map;
+  }
+
+  FelineProgressEventsCompanion toCompanion(bool nullToAbsent) {
+    return FelineProgressEventsCompanion(
+      id: Value(id),
+      ownerId: Value(ownerId),
+      kind: Value(kind),
+      referenceId: referenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(referenceId),
+      occurredAtUtcMs: Value(occurredAtUtcMs),
+    );
+  }
+
+  factory FelineProgressEvent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FelineProgressEvent(
+      id: serializer.fromJson<String>(json['id']),
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      referenceId: serializer.fromJson<String?>(json['referenceId']),
+      occurredAtUtcMs: serializer.fromJson<int>(json['occurredAtUtcMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'ownerId': serializer.toJson<String>(ownerId),
+      'kind': serializer.toJson<String>(kind),
+      'referenceId': serializer.toJson<String?>(referenceId),
+      'occurredAtUtcMs': serializer.toJson<int>(occurredAtUtcMs),
+    };
+  }
+
+  FelineProgressEvent copyWith({
+    String? id,
+    String? ownerId,
+    String? kind,
+    Value<String?> referenceId = const Value.absent(),
+    int? occurredAtUtcMs,
+  }) => FelineProgressEvent(
+    id: id ?? this.id,
+    ownerId: ownerId ?? this.ownerId,
+    kind: kind ?? this.kind,
+    referenceId: referenceId.present ? referenceId.value : this.referenceId,
+    occurredAtUtcMs: occurredAtUtcMs ?? this.occurredAtUtcMs,
+  );
+  FelineProgressEvent copyWithCompanion(FelineProgressEventsCompanion data) {
+    return FelineProgressEvent(
+      id: data.id.present ? data.id.value : this.id,
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      referenceId: data.referenceId.present
+          ? data.referenceId.value
+          : this.referenceId,
+      occurredAtUtcMs: data.occurredAtUtcMs.present
+          ? data.occurredAtUtcMs.value
+          : this.occurredAtUtcMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FelineProgressEvent(')
+          ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
+          ..write('kind: $kind, ')
+          ..write('referenceId: $referenceId, ')
+          ..write('occurredAtUtcMs: $occurredAtUtcMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, ownerId, kind, referenceId, occurredAtUtcMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FelineProgressEvent &&
+          other.id == this.id &&
+          other.ownerId == this.ownerId &&
+          other.kind == this.kind &&
+          other.referenceId == this.referenceId &&
+          other.occurredAtUtcMs == this.occurredAtUtcMs);
+}
+
+class FelineProgressEventsCompanion
+    extends UpdateCompanion<FelineProgressEvent> {
+  final Value<String> id;
+  final Value<String> ownerId;
+  final Value<String> kind;
+  final Value<String?> referenceId;
+  final Value<int> occurredAtUtcMs;
+  final Value<int> rowid;
+  const FelineProgressEventsCompanion({
+    this.id = const Value.absent(),
+    this.ownerId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.referenceId = const Value.absent(),
+    this.occurredAtUtcMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FelineProgressEventsCompanion.insert({
+    required String id,
+    required String ownerId,
+    required String kind,
+    this.referenceId = const Value.absent(),
+    required int occurredAtUtcMs,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       ownerId = Value(ownerId),
+       kind = Value(kind),
+       occurredAtUtcMs = Value(occurredAtUtcMs);
+  static Insertable<FelineProgressEvent> custom({
+    Expression<String>? id,
+    Expression<String>? ownerId,
+    Expression<String>? kind,
+    Expression<String>? referenceId,
+    Expression<int>? occurredAtUtcMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ownerId != null) 'owner_id': ownerId,
+      if (kind != null) 'kind': kind,
+      if (referenceId != null) 'reference_id': referenceId,
+      if (occurredAtUtcMs != null) 'occurred_at_utc_ms': occurredAtUtcMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FelineProgressEventsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? ownerId,
+    Value<String>? kind,
+    Value<String?>? referenceId,
+    Value<int>? occurredAtUtcMs,
+    Value<int>? rowid,
+  }) {
+    return FelineProgressEventsCompanion(
+      id: id ?? this.id,
+      ownerId: ownerId ?? this.ownerId,
+      kind: kind ?? this.kind,
+      referenceId: referenceId ?? this.referenceId,
+      occurredAtUtcMs: occurredAtUtcMs ?? this.occurredAtUtcMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (referenceId.present) {
+      map['reference_id'] = Variable<String>(referenceId.value);
+    }
+    if (occurredAtUtcMs.present) {
+      map['occurred_at_utc_ms'] = Variable<int>(occurredAtUtcMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FelineProgressEventsCompanion(')
+          ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
+          ..write('kind: $kind, ')
+          ..write('referenceId: $referenceId, ')
+          ..write('occurredAtUtcMs: $occurredAtUtcMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -23131,6 +23512,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LearningPreferencesTable(this);
   late final $ArchivedV25RecordsTable archivedV25Records =
       $ArchivedV25RecordsTable(this);
+  late final $FelineProgressEventsTable felineProgressEvents =
+      $FelineProgressEventsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -23174,6 +23557,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     focusSessions,
     learningPreferences,
     archivedV25Records,
+    felineProgressEvents,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -23867,6 +24251,31 @@ final class $$LocalOwnersTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _archivedV25RecordsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $FelineProgressEventsTable,
+    List<FelineProgressEvent>
+  >
+  _felineProgressEventsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.felineProgressEvents,
+        aliasName: 'local_owners__id__feline_progress_events__owner_id',
+      );
+
+  $$FelineProgressEventsTableProcessedTableManager
+  get felineProgressEventsRefs {
+    final manager = $$FelineProgressEventsTableTableManager(
+      $_db,
+      $_db.felineProgressEvents,
+    ).filter((f) => f.ownerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _felineProgressEventsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -24682,6 +25091,31 @@ class $$LocalOwnersTableFilterComposer
           }) => $$ArchivedV25RecordsTableFilterComposer(
             $db: $db,
             $table: $db.archivedV25Records,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> felineProgressEventsRefs(
+    Expression<bool> Function($$FelineProgressEventsTableFilterComposer f) f,
+  ) {
+    final $$FelineProgressEventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.felineProgressEvents,
+      getReferencedColumn: (t) => t.ownerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FelineProgressEventsTableFilterComposer(
+            $db: $db,
+            $table: $db.felineProgressEvents,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -25557,6 +25991,32 @@ class $$LocalOwnersTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> felineProgressEventsRefs<T extends Object>(
+    Expression<T> Function($$FelineProgressEventsTableAnnotationComposer a) f,
+  ) {
+    final $$FelineProgressEventsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.felineProgressEvents,
+          getReferencedColumn: (t) => t.ownerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$FelineProgressEventsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.felineProgressEvents,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$LocalOwnersTableTableManager
@@ -25604,6 +26064,7 @@ class $$LocalOwnersTableTableManager
             bool focusSessionsRefs,
             bool learningPreferencesRefs,
             bool archivedV25RecordsRefs,
+            bool felineProgressEventsRefs,
           })
         > {
   $$LocalOwnersTableTableManager(_$AppDatabase db, $LocalOwnersTable table)
@@ -25694,6 +26155,7 @@ class $$LocalOwnersTableTableManager
                 focusSessionsRefs = false,
                 learningPreferencesRefs = false,
                 archivedV25RecordsRefs = false,
+                felineProgressEventsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -25729,6 +26191,7 @@ class $$LocalOwnersTableTableManager
                     if (focusSessionsRefs) db.focusSessions,
                     if (learningPreferencesRefs) db.learningPreferences,
                     if (archivedV25RecordsRefs) db.archivedV25Records,
+                    if (felineProgressEventsRefs) db.felineProgressEvents,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -26384,6 +26847,27 @@ class $$LocalOwnersTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (felineProgressEventsRefs)
+                        await $_getPrefetchedData<
+                          LocalOwner,
+                          $LocalOwnersTable,
+                          FelineProgressEvent
+                        >(
+                          currentTable: table,
+                          referencedTable: $$LocalOwnersTableReferences
+                              ._felineProgressEventsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$LocalOwnersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).felineProgressEventsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.ownerId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -26436,6 +26920,7 @@ typedef $$LocalOwnersTableProcessedTableManager =
         bool focusSessionsRefs,
         bool learningPreferencesRefs,
         bool archivedV25RecordsRefs,
+        bool felineProgressEventsRefs,
       })
     >;
 typedef $$ResearchConsentsTableCreateCompanionBuilder =
@@ -43571,6 +44056,346 @@ typedef $$ArchivedV25RecordsTableProcessedTableManager =
       ArchivedV25Record,
       PrefetchHooks Function({bool ownerId})
     >;
+typedef $$FelineProgressEventsTableCreateCompanionBuilder =
+    FelineProgressEventsCompanion Function({
+      required String id,
+      required String ownerId,
+      required String kind,
+      Value<String?> referenceId,
+      required int occurredAtUtcMs,
+      Value<int> rowid,
+    });
+typedef $$FelineProgressEventsTableUpdateCompanionBuilder =
+    FelineProgressEventsCompanion Function({
+      Value<String> id,
+      Value<String> ownerId,
+      Value<String> kind,
+      Value<String?> referenceId,
+      Value<int> occurredAtUtcMs,
+      Value<int> rowid,
+    });
+
+final class $$FelineProgressEventsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $FelineProgressEventsTable,
+          FelineProgressEvent
+        > {
+  $$FelineProgressEventsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $LocalOwnersTable _ownerIdTable(_$AppDatabase db) => db.localOwners
+      .createAlias('feline_progress_events__owner_id__local_owners__id');
+
+  $$LocalOwnersTableProcessedTableManager get ownerId {
+    final $_column = $_itemColumn<String>('owner_id')!;
+
+    final manager = $$LocalOwnersTableTableManager(
+      $_db,
+      $_db.localOwners,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_ownerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$FelineProgressEventsTableFilterComposer
+    extends Composer<_$AppDatabase, $FelineProgressEventsTable> {
+  $$FelineProgressEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$LocalOwnersTableFilterComposer get ownerId {
+    final $$LocalOwnersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.localOwners,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOwnersTableFilterComposer(
+            $db: $db,
+            $table: $db.localOwners,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FelineProgressEventsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FelineProgressEventsTable> {
+  $$FelineProgressEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$LocalOwnersTableOrderingComposer get ownerId {
+    final $$LocalOwnersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.localOwners,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOwnersTableOrderingComposer(
+            $db: $db,
+            $table: $db.localOwners,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FelineProgressEventsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FelineProgressEventsTable> {
+  $$FelineProgressEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => column,
+  );
+
+  $$LocalOwnersTableAnnotationComposer get ownerId {
+    final $$LocalOwnersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.ownerId,
+      referencedTable: $db.localOwners,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LocalOwnersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.localOwners,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FelineProgressEventsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FelineProgressEventsTable,
+          FelineProgressEvent,
+          $$FelineProgressEventsTableFilterComposer,
+          $$FelineProgressEventsTableOrderingComposer,
+          $$FelineProgressEventsTableAnnotationComposer,
+          $$FelineProgressEventsTableCreateCompanionBuilder,
+          $$FelineProgressEventsTableUpdateCompanionBuilder,
+          (FelineProgressEvent, $$FelineProgressEventsTableReferences),
+          FelineProgressEvent,
+          PrefetchHooks Function({bool ownerId})
+        > {
+  $$FelineProgressEventsTableTableManager(
+    _$AppDatabase db,
+    $FelineProgressEventsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FelineProgressEventsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FelineProgressEventsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$FelineProgressEventsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> ownerId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String?> referenceId = const Value.absent(),
+                Value<int> occurredAtUtcMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FelineProgressEventsCompanion(
+                id: id,
+                ownerId: ownerId,
+                kind: kind,
+                referenceId: referenceId,
+                occurredAtUtcMs: occurredAtUtcMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String ownerId,
+                required String kind,
+                Value<String?> referenceId = const Value.absent(),
+                required int occurredAtUtcMs,
+                Value<int> rowid = const Value.absent(),
+              }) => FelineProgressEventsCompanion.insert(
+                id: id,
+                ownerId: ownerId,
+                kind: kind,
+                referenceId: referenceId,
+                occurredAtUtcMs: occurredAtUtcMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$FelineProgressEventsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({ownerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (ownerId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.ownerId,
+                                referencedTable:
+                                    $$FelineProgressEventsTableReferences
+                                        ._ownerIdTable(db),
+                                referencedColumn:
+                                    $$FelineProgressEventsTableReferences
+                                        ._ownerIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$FelineProgressEventsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FelineProgressEventsTable,
+      FelineProgressEvent,
+      $$FelineProgressEventsTableFilterComposer,
+      $$FelineProgressEventsTableOrderingComposer,
+      $$FelineProgressEventsTableAnnotationComposer,
+      $$FelineProgressEventsTableCreateCompanionBuilder,
+      $$FelineProgressEventsTableUpdateCompanionBuilder,
+      (FelineProgressEvent, $$FelineProgressEventsTableReferences),
+      FelineProgressEvent,
+      PrefetchHooks Function({bool ownerId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -43666,4 +44491,6 @@ class $AppDatabaseManager {
       $$LearningPreferencesTableTableManager(_db, _db.learningPreferences);
   $$ArchivedV25RecordsTableTableManager get archivedV25Records =>
       $$ArchivedV25RecordsTableTableManager(_db, _db.archivedV25Records);
+  $$FelineProgressEventsTableTableManager get felineProgressEvents =>
+      $$FelineProgressEventsTableTableManager(_db, _db.felineProgressEvents);
 }

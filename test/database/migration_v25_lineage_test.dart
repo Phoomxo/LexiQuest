@@ -28,7 +28,7 @@ void main() {
     ('v25 upgraded from v23', 'schema_upgraded_from_v23.sql', 25),
     ('v25 opened by v29 APK source', 'schema_relabelled_v10.sql', 10),
   ]) {
-    test('$name preserves study and owner archives in v26 on reopen', () async {
+    test('$name preserves study and owner archives in v27 on reopen', () async {
       final file = await _fixtureFile(filename, originalVersion);
 
       for (var opening = 0; opening < 2; opening++) {
@@ -60,7 +60,7 @@ void main() {
           mode: sqlite.OpenMode.readOnly,
         );
         try {
-          expect(_version(raw), 26);
+          expect(_version(raw), 27);
           expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
           expect(
             raw
@@ -426,7 +426,7 @@ void main() {
   });
 
   test(
-    'late v26 failure restores historical rows and repair can be retried',
+    'late v27 failure restores historical rows and repair can be retried',
     () async {
       final file = await _fixtureFile('schema.sql', 25);
       await _expectRejected(
@@ -440,7 +440,7 @@ void main() {
         mode: sqlite.OpenMode.readOnly,
       );
       try {
-        expect(_version(raw), 26);
+        expect(_version(raw), 27);
         _expectArchived(raw, 'learning_day_log', 'day-a-later', _ownerA, {
           'source_attempt_id': 'attempt-a-2',
         });
@@ -464,7 +464,7 @@ void main() {
     await _openAndRead(file);
     final raw = sqlite.sqlite3.open(file.path, mode: sqlite.OpenMode.readOnly);
     try {
-      expect(_version(raw), 26);
+      expect(_version(raw), 27);
       _expectArchived(raw, 'answer_attempts', 'attempt-a-1', _ownerA, {
         'occurred_at_utc_ms': 1768478400000,
       });
@@ -524,7 +524,7 @@ Future<File> _fixtureFile(
 Future<void> _openAndRead(File file, {bool injectLateFailure = false}) async {
   final native = NativeDatabase(file);
   final database = AppDatabase(
-    injectLateFailure ? native.interceptWith(_FailBeforeV26Stamp()) : native,
+    injectLateFailure ? native.interceptWith(_FailBeforeV27Stamp()) : native,
   );
   try {
     await database
@@ -574,7 +574,7 @@ Object _historicalSnapshot(File file) {
   }
 }
 
-final class _FailBeforeV26Stamp extends QueryInterceptor {
+final class _FailBeforeV27Stamp extends QueryInterceptor {
   @override
   Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) =>
       executor.ensureOpen(_InterceptedMigrationUser(user, this));
@@ -585,7 +585,7 @@ final class _FailBeforeV26Stamp extends QueryInterceptor {
     String statement,
     List<Object?> args,
   ) async {
-    if (statement.trim().toLowerCase() == 'pragma user_version = 26') {
+    if (statement.trim().toLowerCase() == 'pragma user_version = 27') {
       throw StateError('Synthetic fault after archive');
     }
     await super.runCustom(executor, statement, args);

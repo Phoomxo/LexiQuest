@@ -115,9 +115,9 @@ void main() {
     },
   );
 
-  for (final version in [10, 11, 12]) {
+  for (final version in [10, 11, 12, 26]) {
     test(
-      'v26 client rejects a v$version export receipt before reauth or deletion',
+      'v27 client rejects a v$version export receipt before reauth or deletion',
       () async {
         SharedPreferences.setMockInitialValues({});
         final fixture =
@@ -186,7 +186,7 @@ void main() {
   }
 
   test(
-    'file reopen resumes secret purge after deleting all v26 owner rows',
+    'file reopen resumes secret purge after deleting all v27 owner rows',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         's6-owner-deletion-',
@@ -200,7 +200,7 @@ void main() {
         expect(
           (await persisted.customSelect('PRAGMA user_version').getSingle())
               .data,
-          {'user_version': 26},
+          {'user_version': 27},
         );
         final beforeB = await _lifecycleRows(persisted, 'owner-b');
         final cloudReceipt = _cloudReceipt(now);
@@ -771,7 +771,7 @@ Future<Map<String, Object?>> _lifecycleRows(
           )
           as Map<String, dynamic>;
   final data = <String, Object?>{};
-  for (final scope in (fixture['exportV26'] as List).cast<String>()) {
+  for (final scope in (fixture['exportV27'] as List).cast<String>()) {
     final (sql, variables) = switch (scope) {
       'quest_definitions' || 'quest_definition_revisions' => (
         'SELECT * FROM $scope ORDER BY rowid',
@@ -806,6 +806,11 @@ Future<Map<String, Object?>> _lifecycleRows(
 Future<void> _seedS6LifecycleRows(AppDatabase database) async {
   const at = 1792833600000;
   for (final (suffix, version) in [('a', 2), ('b', 3)]) {
+    await database.customStatement(
+      "INSERT INTO feline_progress_events "
+      "(id, owner_id, kind, occurred_at_utc_ms) VALUES (?, ?, 'brush', ?)",
+      ['feline-$suffix', 'owner-$suffix', at],
+    );
     await database.customStatement(
       'INSERT INTO archived_v25_records (id,owner_id,origin_owner_id,source_table,source_row_key,payload_json,payload_blob) VALUES (?,?,?,?,?,?,?)',
       [

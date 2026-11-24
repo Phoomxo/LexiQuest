@@ -8,6 +8,7 @@ import 'package:sqlite3/common.dart' show SqlError, SqliteException;
 import 'legacy_v25_migration.dart';
 import 'tables/associative_tables.dart';
 import 'tables/event_tables.dart';
+import 'tables/feline_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/learning_tables.dart';
 import 'tables/model_tables.dart';
@@ -72,6 +73,7 @@ final _productionNativeOptions = DriftNativeOptions(
     FocusSessions,
     LearningPreferences,
     ArchivedV25Records,
+    FelineProgressEvents,
   ],
 )
 final class AppDatabase extends _$AppDatabase {
@@ -81,7 +83,7 @@ final class AppDatabase extends _$AppDatabase {
     : super(driftDatabase(name: 'lexiquest', native: _productionNativeOptions));
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   Future<T> transaction<T>(
@@ -122,6 +124,30 @@ final class AppDatabase extends _$AppDatabase {
         throw StateError('Migration requires foreign-key enforcement');
       }
       await transaction(() async {
+        if (from == 26) {
+          final current = await customSelect('PRAGMA user_version').getSingle();
+          final currentVersion = current.read<int>('user_version');
+          if (currentVersion == schemaVersion) {
+            await _verifyCommittedFelineMigration();
+            return;
+          }
+          if (currentVersion != from) {
+            throw StateError('Local database version changed on upgrade');
+          }
+          if (!await _tableExists('archived_v25_records') ||
+              !await _columnExists(
+                'learning_sessions',
+                'legacy_evidence_disposition',
+              ) ||
+              !await _columnExists(
+                'answer_attempts',
+                'legacy_evidence_disposition',
+              )) {
+            throw StateError('Unrecognized schema 26 layout');
+          }
+          await _migrateFelineProgress(migrator);
+          return;
+        }
         final oldLineage = await LegacyV25Migration.detect(this, from);
         if (!oldLineage && (from > 12 || from < 1)) {
           throw StateError('Unsupported local database version $from');
@@ -299,8 +325,7 @@ final class AppDatabase extends _$AppDatabase {
         if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
           throw StateError('Schema 26 foreign-key validation failed');
         }
-        // Publish with the validated DDL so a beforeOpen failure cannot replay it.
-        await customStatement('PRAGMA user_version = 26');
+        await _migrateFelineProgress(migrator);
       });
     },
     beforeOpen: (details) async {
@@ -310,8 +335,72 @@ final class AppDatabase extends _$AppDatabase {
       await _createS6Indexes();
       await _createStudyIndexes();
       await _createLegacyArchiveIndex();
+      await _createFelineProgressIndex();
     },
   );
+
+  Future<void> _migrateFelineProgress(Migrator migrator) async {
+    if (await _tableExists('feline_progress_events')) {
+      throw StateError('Unexpected schema 27 table in legacy database');
+    }
+    await migrator.createTable(felineProgressEvents);
+    await _createFelineProgressIndex();
+    if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
+      throw StateError('Schema 27 foreign-key validation failed');
+    }
+    // Publish with the validated DDL so a beforeOpen failure cannot replay it.
+    await customStatement('PRAGMA user_version = 27');
+  }
+
+  static const _felineProgressIndex =
+      'CREATE INDEX IF NOT EXISTS idx_feline_progress_owner_time '
+      'ON feline_progress_events(owner_id, occurred_at_utc_ms, id)';
+
+  Future<void> _createFelineProgressIndex() =>
+      _ensureExactIndexes(const [_felineProgressIndex]);
+
+  Future<void> _verifyCommittedFelineMigration() async {
+    final table = await customSelect(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'feline_progress_events'",
+    ).getSingleOrNull();
+    final sql = table?.readNullable<String>('sql');
+    final rows = await customSelect(
+      'PRAGMA table_info(feline_progress_events)',
+    ).get();
+    final columns = {
+      for (final row in rows)
+        row.read<String>('name'): (
+          row.read<String>('type'),
+          row.read<int>('notnull'),
+          row.read<int>('pk'),
+        ),
+    };
+    const expected = {
+      'id': ('TEXT', 1, 1),
+      'owner_id': ('TEXT', 1, 0),
+      'kind': ('TEXT', 1, 0),
+      'reference_id': ('TEXT', 0, 0),
+      'occurred_at_utc_ms': ('INTEGER', 1, 0),
+    };
+    final owners = await customSelect(
+      'PRAGMA foreign_key_list(feline_progress_events)',
+    ).get();
+    if (sql == null ||
+        columns.length != expected.length ||
+        expected.entries.any((entry) => columns[entry.key] != entry.value) ||
+        !felineProgressEvents.customConstraints.every(sql.contains) ||
+        !sql.contains('UNIQUE ("reference_id")') ||
+        owners.length != 1 ||
+        owners.single.read<String>('from') != 'owner_id' ||
+        owners.single.read<String>('table') != 'local_owners' ||
+        owners.single.read<String>('to') != 'id') {
+      throw StateError('Unrecognized committed schema 27 layout');
+    }
+    await _ensureExactIndexes(const [_felineProgressIndex], mustExist: true);
+    if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
+      throw StateError('Schema 27 foreign-key validation failed');
+    }
+  }
 
   Future<void> _createLegacyArchiveIndex() => _ensureExactIndexes(const [
     'CREATE INDEX IF NOT EXISTS idx_archived_v25_owner ON archived_v25_records(owner_id, source_table, source_row_key)',
@@ -517,7 +606,10 @@ final class AppDatabase extends _$AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_focus_owner_start_week ON focus_sessions(owner_id,start_civil_week)',
   ]);
 
-  Future<void> _ensureExactIndexes(List<String> definitions) async {
+  Future<void> _ensureExactIndexes(
+    List<String> definitions, {
+    bool mustExist = false,
+  }) async {
     for (final sql in definitions) {
       final name = sql.split(' IF NOT EXISTS ')[1].split(' ')[0];
       final existing = await customSelect(
@@ -530,7 +622,10 @@ final class AppDatabase extends _$AppDatabase {
                   sql.replaceFirst(' IF NOT EXISTS', '').trim())) {
         throw StateError('Unexpected definition for index $name');
       }
-      await customStatement(sql);
+      if (mustExist && existing == null) {
+        throw StateError('Missing committed index $name');
+      }
+      if (!mustExist) await customStatement(sql);
     }
   }
 

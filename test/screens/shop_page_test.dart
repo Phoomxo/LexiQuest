@@ -5,10 +5,17 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/config/m3_theme.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
+import 'package:vocab_learning_app/features/feline/application/feline_care_use_cases.dart';
+import 'package:vocab_learning_app/features/feline/data/drift_feline_care_repository.dart';
+import 'package:vocab_learning_app/features/feline/domain/feline_care.dart';
 import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repository.dart';
+import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
+import 'package:vocab_learning_app/features/learning/domain/learning_models.dart';
 import 'package:vocab_learning_app/features/rewards/application/reward_use_cases.dart';
 import 'package:vocab_learning_app/features/rewards/data/drift_reward_repository.dart';
 import 'package:vocab_learning_app/features/rewards/domain/reward_models.dart';
+import 'package:vocab_learning_app/features/vocabulary/application/vocabulary_use_cases.dart';
+import 'package:vocab_learning_app/features/vocabulary/data/drift_vocabulary_repository.dart';
 import 'package:vocab_learning_app/screens/shop_page.dart';
 
 void shopTestWidgets(String description, WidgetTesterCallback callback) {
@@ -27,10 +34,17 @@ void main() {
   late AppDatabase database;
   late DriftLocalOwnerRepository owners;
   late RewardUseCases rewards;
+  late FelineCareUseCases feline;
+  late DateTime careNow;
   var sequence = 0;
 
   setUp(() async {
     database = AppDatabase(NativeDatabase.memory());
+    careNow = DateTime.utc(2026, 10, 20, 12);
+    feline = FelineCareUseCases(
+      repository: DriftFelineCareRepository(database),
+      nowUtc: () => careNow,
+    );
     sequence = 0;
     owners = DriftLocalOwnerRepository(
       database,
@@ -61,6 +75,214 @@ void main() {
     );
     expect(progress.semanticsLabel, 'กำลังโหลดร้านค้ารางวัล');
     await _waitFor(tester, find.text('เหรียญคงเหลือ'));
+  });
+
+  shopTestWidgets('cat care uses the real wallet without spending or earning', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => rewards.purchase(
+        expectedOwnerId: 'local:shop-owner',
+        itemId: 'headgear_ipa',
+        catalogVersion: RewardCatalog.version,
+        idempotencyKey: 'feline-profile-cosmetic',
+      ),
+    );
+    final before = (await tester.runAsync(rewards.load))!;
+    await _pumpShop(
+      tester,
+      rewards,
+      size: const Size(360, 800),
+      textScale: 2,
+      dark: true,
+      felineCare: feline,
+    );
+
+    final sanctuary = find.byKey(
+      const ValueKey<String>('shop-feline-sanctuary'),
+    );
+    await _bringIntoView(tester, sanctuary);
+    await tester.tap(sanctuary);
+    await _waitFor(tester, find.text('เหรียญคงเหลือ 100 เหรียญ'));
+    await tester.pumpAndSettle();
+
+    final feed = find.widgetWithText(OutlinedButton, 'ให้อาหาร');
+    await _bringIntoView(tester, feed);
+    expect(tester.getSize(feed).height, greaterThanOrEqualTo(48));
+    await tester.tap(feed);
+    await _waitFor(tester, find.text('ขาวมณีกินอาหารแล้ว'));
+    await tester.pumpAndSettle();
+    expect(find.text('ขาวมณีกินอาหารแล้ว'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'ให้อาหารแล้ว'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    final brush = find.widgetWithText(OutlinedButton, 'แปรงขน');
+    await _bringIntoView(tester, brush);
+    await tester.tap(brush);
+    await _waitFor(tester, find.text('ขาวมณีหลับตาอย่างสบาย'));
+    await tester.pumpAndSettle();
+    expect(find.text('ขาวมณีหลับตาอย่างสบาย'), findsOneWidget);
+
+    final read = find.widgetWithText(FilledButton, 'อ่านบทเรียนด้วยกัน');
+    await _bringIntoView(tester, read);
+    await tester.tap(read);
+    await tester.pumpAndSettle();
+    expect(find.text('คำศัพท์และบทอ่าน'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final wardrobe = find.widgetWithText(TextButton, 'แต่งโปรไฟล์');
+    await _bringIntoView(tester, wardrobe);
+    expect(find.text('ของตกแต่งโปรไฟล์ที่สะสม 1 ชิ้น'), findsOneWidget);
+    await tester.tap(wardrobe);
+    await _waitFor(tester, find.text('หมวกนักออกเสียง'));
+    final after = (await tester.runAsync(rewards.load))!;
+    expect(after.balance, before.balance);
+    expect(after.transactionCount, before.transactionCount);
+    expect(after.ownedItemIds, before.ownedItemIds);
+    final careEvents = (await tester.runAsync(
+      () => database.select(database.felineProgressEvents).get(),
+    ))!;
+    expect(
+      careEvents.map((event) => event.kind),
+      unorderedEquals(['feed', 'brush']),
+    );
+    final feedEvent = careEvents.singleWhere((event) => event.kind == 'feed');
+    await tester.runAsync(() async {
+      final replay = await feline.recordCare(
+        expectedOwnerId: feedEvent.ownerId,
+        activity: FelineCareActivity.feed,
+        operationId: feedEvent.id.substring('feline-care:'.length),
+      );
+      final earlyFeed = await feline.recordCare(
+        expectedOwnerId: feedEvent.ownerId,
+        activity: FelineCareActivity.feed,
+        operationId: 'feline-too-soon',
+      );
+      expect(replay.recorded, isTrue);
+      expect(earlyFeed.recorded, isFalse);
+      expect(earlyFeed.progress.careActions, 2);
+    });
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await _waitFor(tester, sanctuary);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      const ownerId = 'local:shop-owner';
+      final vocabulary = VocabularyUseCases(
+        owners: owners,
+        vocabulary: DriftVocabularyRepository(database),
+        generateId: () => 'cat-review-${sequence++}',
+        nowUtc: () => careNow,
+      );
+      final category = await vocabulary.createCategory('คำทบทวนกับขาวมณี');
+      final learning = DriftLearningRepository(database);
+      await learning.startSession(
+        LearningSessionDraft(
+          id: 'feline-collar-review',
+          ownerId: ownerId,
+          activityType: 'srsReview',
+          startedAtUtc: careNow,
+          appVersion: 'test',
+          buildId: 'test',
+        ),
+      );
+      for (final (spelling, meaning) in [
+        ('cat', 'แมว'),
+        ('silk', 'ไหม'),
+        ('bell', 'กระดิ่ง'),
+      ]) {
+        final word = await vocabulary.createWord(
+          CreateWordCommand(
+            categoryId: category.id,
+            spelling: spelling,
+            meaning: meaning,
+            partOfSpeech: 'noun',
+          ),
+        );
+        await learning.recordAnswer(
+          RecordAnswerCommand(
+            id: 'cat-review-attempt-$spelling',
+            ownerId: ownerId,
+            sessionId: 'feline-collar-review',
+            wordId: word.id,
+            promptMode: 'srsRecall',
+            srsRecallSnapshot: (
+              spelling: spelling,
+              meaning: meaning,
+              partOfSpeech: 'noun',
+            ),
+            isCorrect: true,
+            attemptNumber: 1,
+            responseTimeMs: null,
+            occurredAtUtc: careNow,
+          ),
+        );
+      }
+    });
+    careNow = careNow.add(const Duration(hours: 24));
+    await tester.tap(sanctuary);
+    await _waitFor(tester, find.text('เหรียญคงเหลือ 103 เหรียญ'));
+    await tester.pumpAndSettle();
+    const collarKey = ValueKey<String>('feline-portrait-silk-collar');
+    expect(find.byKey(collarKey), findsNothing);
+    await _bringIntoView(tester, feed);
+    await tester.tap(feed);
+    await _waitFor(tester, find.text('ขาวมณีกินอาหารแล้ว'));
+    await tester.pumpAndSettle();
+    final unlocked = (await tester.runAsync(
+      () => feline.load(expectedOwnerId: 'local:shop-owner'),
+    ))!;
+    expect(unlocked.careActions, 3);
+    expect(unlocked.qualifyingReviewCoins, 3);
+    expect(unlocked.collarUnlocked, isTrue);
+    await tester.scrollUntilVisible(find.byKey(collarKey), -180);
+    expect(find.text('เหรียญคงเหลือ 103 เหรียญ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  shopTestWidgets('cat sanctuary clears care and wallet when owner changes', (
+    tester,
+  ) async {
+    await _pumpShop(tester, rewards, felineCare: feline);
+    final sanctuary = find.byKey(
+      const ValueKey<String>('shop-feline-sanctuary'),
+    );
+    await _bringIntoView(tester, sanctuary);
+    await tester.tap(sanctuary);
+    await _waitFor(tester, find.text('เหรียญคงเหลือ 200 เหรียญ'));
+    await tester.pumpAndSettle();
+    final feed = find.widgetWithText(OutlinedButton, 'ให้อาหาร');
+    await _bringIntoView(tester, feed);
+    await tester.tap(feed);
+    await _waitFor(tester, find.text('ให้อาหารแล้ว'));
+
+    await tester.runAsync(
+      () => database.transaction(() async {
+        await (database.update(database.localOwners)
+              ..where((row) => row.id.equals('local:shop-owner')))
+            .write(const LocalOwnersCompanion(isActive: Value(false)));
+        await database
+            .into(database.localOwners)
+            .insert(
+              LocalOwnersCompanion.insert(
+                id: 'feline-owner-b',
+                createdAtUtcMs: 2,
+              ),
+            );
+      }),
+    );
+    await _waitFor(tester, find.text('บัญชีเปลี่ยนแล้ว กลับไปเปิดสวนใหม่'));
+    expect(find.text('เหรียญคงเหลือ 200 เหรียญ'), findsNothing);
+    expect(find.text('ให้อาหารแล้ว'), findsNothing);
   });
 
   shopTestWidgets(
@@ -1222,6 +1444,7 @@ Future<void> _pumpShop(
   Size size = const Size(393, 876),
   double textScale = 1,
   bool dark = false,
+  FelineCareUseCases? felineCare,
   String Function()? generateIntentId,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -1239,7 +1462,11 @@ Future<void> _pumpShop(
         ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: ShopPage(rewards: rewards, generateIntentId: generateIntentId),
+      home: ShopPage(
+        rewards: rewards,
+        felineCare: felineCare,
+        generateIntentId: generateIntentId,
+      ),
     ),
   );
   for (var attempt = 0; attempt < 60; attempt++) {

@@ -12,6 +12,7 @@ import '../features/consent/application/research_consent_use_cases.dart';
 import '../features/device_model/application/device_model_use_cases.dart';
 import '../features/export/application/export_use_cases.dart';
 import '../features/export/domain/export_contracts.dart';
+import '../features/feline/application/feline_care_use_cases.dart';
 import '../features/gemini/domain/gemini_contracts.dart';
 import '../features/identity/domain/local_owner_repository.dart';
 import '../features/learning/application/learning_layer_adapter.dart';
@@ -72,6 +73,7 @@ final class AppDependencies {
     this.progress,
     this.progressUpdates,
     this.rewards,
+    this.felineCare,
     this.vocabulary,
     this.vocabularyImporter,
     this.vocabularyImportFilePicker,
@@ -107,6 +109,7 @@ final class AppDependencies {
   final ConsentRegistry consents;
   final EntitlementRegistry entitlements;
   final AppDatabase? database;
+  final FelineCareUseCases? felineCare;
   final LocalOwnerRepository? localOwners;
   final UpgradeGuestOwner? upgradeGuestOwner;
   final SyncEngine? syncEngine;

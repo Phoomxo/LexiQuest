@@ -3,17 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../config/m3_theme.dart';
+import '../features/feline/application/feline_care_use_cases.dart';
 import '../features/rewards/application/reward_use_cases.dart';
 import '../features/rewards/domain/reward_models.dart';
 import '../navigation/app_routes.dart';
 import '../runtime/app_dependencies.dart';
 import 'avatar_equipment_screen.dart';
+import 'feline_sanctuary_screen.dart';
 import 'select_wallpaper_screen.dart';
 
 class ShopPage extends StatefulWidget {
-  const ShopPage({super.key, this.rewards, this.generateIntentId});
+  const ShopPage({
+    super.key,
+    this.rewards,
+    this.felineCare,
+    this.generateIntentId,
+  });
 
   final RewardShopOperations? rewards;
+  final FelineCareUseCases? felineCare;
   final String Function()? generateIntentId;
 
   @override
@@ -358,12 +366,51 @@ class _ShopPageState extends State<ShopPage> {
     );
   }
 
+  Future<void> _openFelineSanctuary(RewardSession session) async {
+    final rewards = _rewards;
+    if (rewards == null || ModalRoute.isCurrentOf(context) != true) return;
+    final care =
+        widget.felineCare ?? AppDependenciesScope.maybeOf(context)?.felineCare;
+    await AppNavigator.pushPage<void>(
+      context,
+      AppPage<void>(
+        name: 'rewards/feline',
+        builder: (_) => FelineSanctuaryScreen(
+          rewards: rewards,
+          felineCare: care,
+          expectedOwnerId: session.ownerId,
+        ),
+      ),
+    );
+    if (mounted) _reloadSession();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
         title: M3Theme.appBarTitle(context, 'ร้านค้ารางวัล'),
+        actions: [
+          FutureBuilder<RewardSession>(
+            key: ObjectKey(_session),
+            future: _session,
+            builder: (context, snapshot) {
+              final session = snapshot.data;
+              if (session == null ||
+                  (_hasAppearanceSnapshot &&
+                      session.ownerId != _activeAppearanceOwnerId)) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                key: const ValueKey<String>('shop-feline-sanctuary'),
+                tooltip: 'สวนแมวมงคล',
+                icon: const Icon(Icons.pets_outlined),
+                onPressed: () => _openFelineSanctuary(session),
+              );
+            },
+          ),
+        ],
       ),
       body: _hasAppearanceSnapshot && _activeAppearanceOwnerId == null
           ? const Center(

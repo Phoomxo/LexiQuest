@@ -240,18 +240,30 @@ and ambiguous cross-branch layouts transactionally. Require coverage for both
 owners, rollback/reopen, merge/export/delete, no reactivation of past research
 or delivery operations, and ordinary offline practice before a device update.
 
-## Phase 0+ (v27+)
+### v27 — Local Feline Sanctuary activity and review receipts
 
-The FigCraft branch declares **v26** in `AppDatabase.schemaVersion`.
-The last deployed entry in this ledger remains **v10** Associative Learning
-Persistence. Both branches' reservations through **v26** are recorded above.
-The next reservable version is **v27**.
+- Reserved on 2026-11-24 by LexiQuest integration on `main`.
+- Status is reserved for local implementation and verification.
+
+Add `feline_progress_events` with a stable event ID, local owner, kind,
+optional review answer ID, and occurrence time. Start with an empty table on
+fresh installation and upgrade. A review receipt is created when a qualifying
+local review answer first commits after the update. Review replays, older
+attempts and synced attempts do not create receipts. Feline progress uses
+the existing reward credit for its review source and stays local.
+
+Verify v26 upgrade, fresh parity, rollback and reopen. Preserve v1–v12 and
+the supported v25 lineage upgrade paths. Include Feline events in owner
+merge, local deletion, and full-account export. The v27 export has 37 scopes.
+Cloud deletion retains 26 scopes and existing receipt versions remain accepted.
+
+## Phase 0+ (v28+)
 
 | Version | Phase | Purpose | Status |
 |---------|-------|---------|--------|
-| v27+ | Future work | Exact purpose, owner, and migration coverage must be recorded before implementation. | Unreserved |
+| v28+ | Future work | Exact purpose, owner, and migration coverage must be recorded before implementation. | Unreserved |
 
-> **Rule:** Do not reuse v10–v26. Reserve the next available version, starting at v27,
+> **Rule:** Do not reuse v10–v27. Reserve the next available version, starting at v28,
 > through a separate approved entry before writing migration code.
 
 ---
@@ -272,6 +284,7 @@ The next reservable version is **v27**.
 | 2026-10-21 | Reconciled duplicate future v10 against current schemaVersion 10; next reservations begin at v11. Documentation only; no version reserved or migration changed. | LQ-00 / delegated integration |
 | 2026-11-14 | Reserved v11 for S6-C after actual v10 fixture and focused RED; new local calendar/Quest/streak data requires lifecycle and policy coverage before acceptance. No rollout. | Root integration |
 | 2026-11-14 | Reserved v12 for local practice recovery, bookmark and three study owner scopes after actual v11 capture/parity; coordinated lifecycle/export/delete and local-only sync checks required. No rollout. | Root integration |
+| 2026-11-24 | Reserved v27 for local Feline activity and review receipts with no historical backfill. | LexiQuest integration |
 
 ---
 

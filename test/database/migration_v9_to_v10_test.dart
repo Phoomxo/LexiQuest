@@ -38,13 +38,13 @@ void main() {
       },
     );
 
-    test('fresh database reports schema version 26', () async {
+    test('fresh database reports schema version 27', () async {
       await db.customSelect('SELECT 1').get();
       final version = await db
           .customSelect('PRAGMA user_version')
           .map((r) => r.read<int>('user_version'))
           .getSingle();
-      expect(version, 26);
+      expect(version, 27);
     });
 
     test('can insert and retrieve an association_records row', () async {

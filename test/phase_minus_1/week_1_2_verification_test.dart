@@ -255,7 +255,7 @@ void main() {
     });
 
     test(
-      'current database retains historical tables and adds reserved v26 tables',
+      'current database retains historical tables and adds reserved v27 tables',
       () async {
         final database = AppDatabase(NativeDatabase.memory());
         addTearDown(database.close);
@@ -283,15 +283,16 @@ void main() {
             'focus_sessions',
             'learning_preferences',
             'archived_v25_records',
+            'feline_progress_events',
           ]),
         );
       },
     );
 
-    test('current database persists reserved schema version 26', () async {
+    test('current database persists reserved schema version 27', () async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
-      expect(database.schemaVersion, 26);
+      expect(database.schemaVersion, 27);
       expect(
         (await database.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),

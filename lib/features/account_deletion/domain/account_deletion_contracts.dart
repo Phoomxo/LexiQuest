@@ -1,6 +1,6 @@
 import '../../identity/domain/owner_upgrade.dart';
 
-const int currentFullAccountExportSchemaVersion = 26;
+const int currentFullAccountExportSchemaVersion = 27;
 
 const Set<String> publicFullAccountExportScopes = <String>{
   'quest_definitions',

@@ -45,7 +45,7 @@ void main() {
       expect(snapshot.schemaVersion, database.schemaVersion);
       final json =
           jsonDecode(utf8.decode(snapshot.bytes)) as Map<String, dynamic>;
-      expect(json['schemaVersion'], 26);
+      expect(json['schemaVersion'], 27);
       expect(json['ownerId'], 'owner-a');
       final data = json['data'] as Map<String, dynamic>;
       expect(data.keys.toSet(), requiredFullAccountExportScopes);
@@ -63,7 +63,7 @@ void main() {
   );
 
   test(
-    'schema 26 exports every owner scope and exact public pinned catalog',
+    'schema 27 exports every owner scope and exact public pinned catalog',
     () async {
       await _seedS6Rows(database);
       final fixture =
@@ -84,33 +84,38 @@ void main() {
         'learning_preferences',
       });
       expect(v12Scopes, hasLength(35));
-      final expectedScopes = (fixture['exportV26'] as List)
+      final v26Scopes = (fixture['exportV26'] as List).cast<String>().toSet();
+      expect(v26Scopes.difference(v12Scopes), {'archived_v25_records'});
+      expect(v26Scopes, hasLength(36));
+      final expectedScopes = (fixture['exportV27'] as List)
           .cast<String>()
           .toSet();
-      expect(expectedScopes.difference(v12Scopes), {'archived_v25_records'});
-      expect(expectedScopes, hasLength(36));
+      expect(expectedScopes.difference(v26Scopes), {'feline_progress_events'});
+      expect(expectedScopes, hasLength(37));
       expect(requiredFullAccountExportScopes, expectedScopes);
       final builder = DriftAccountSnapshotBuilder(database, nowUtc: () => now);
       final snapshot = await builder.build(ownerId: 'owner-a');
       final repeated = await builder.build(ownerId: 'owner-a');
       expect(snapshot.bytes, repeated.bytes);
       expect(snapshot.sha256, sha256.convert(snapshot.bytes).toString());
-      expect(snapshot.schemaVersion, 26);
+      expect(snapshot.schemaVersion, 27);
       expect(
         (await database.customSelect('PRAGMA user_version').getSingle()).data,
-        {'user_version': 26},
+        {'user_version': 27},
       );
       expect(snapshot.coveredScopes, expectedScopes);
       final decoded =
           jsonDecode(utf8.decode(snapshot.bytes)) as Map<String, dynamic>;
       final data = decoded['data'] as Map<String, dynamic>;
-      expect(decoded['schemaVersion'], 26);
+      expect(decoded['schemaVersion'], 27);
       expect(data.keys.toSet(), expectedScopes);
       final archived = (data['archived_v25_records'] as List).single as Map;
       expect(archived['id'], 'archive-a');
       expect(archived['origin_owner_id'], 'owner-a');
       expect(archived['payload_blob'], base64Encode([0, 128, 255]));
       expect(utf8.decode(snapshot.bytes), isNot(contains('archive-b')));
+      expect((data['feline_progress_events'] as List).single['id'], 'feline-a');
+      expect(utf8.decode(snapshot.bytes), isNot(contains('feline-b')));
       expect((data['local_content_reports'] as List).single['id'], 'report-a');
       expect(
         (data['focus_sessions'] as List).single['start_rule_id'],
@@ -216,6 +221,11 @@ Future<void> _seedS6Rows(AppDatabase database) async {
     "VALUES ('public-quest',1,'Synthetic public Quest','Public catalog','daily','[]','{\"xpAmount\":50}')",
   );
   for (final (suffix, version) in [('a', 1), ('b', 2)]) {
+    await database.customStatement(
+      "INSERT INTO feline_progress_events "
+      "(id, owner_id, kind, occurred_at_utc_ms) VALUES (?, ?, 'feed', ?)",
+      ['feline-$suffix', 'owner-$suffix', at],
+    );
     await database.customStatement(
       'INSERT INTO archived_v25_records (id,owner_id,origin_owner_id,source_table,source_row_key,payload_json,payload_blob) VALUES (?,?,?,?,?,?,?)',
       [

@@ -64,6 +64,7 @@ EXPORT_V12_SCOPES = EXPORT_V11_SCOPES | frozenset(
 )
 
 EXPORT_V26_SCOPES = EXPORT_V12_SCOPES | frozenset({"archived_v25_records"})
+EXPORT_V27_SCOPES = EXPORT_V26_SCOPES | frozenset({"feline_progress_events"})
 
 _KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{16,128}$")
 _OWNER_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -90,6 +91,7 @@ class FullExportReceipt(BaseModel):
             else EXPORT_V11_SCOPES if self.schema_version == 11
             else EXPORT_V12_SCOPES if self.schema_version == 12
             else EXPORT_V26_SCOPES if self.schema_version == 26
+            else EXPORT_V27_SCOPES if self.schema_version == 27
             else None
         )
         if self.covered_scopes != expected:

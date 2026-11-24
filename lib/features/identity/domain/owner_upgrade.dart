@@ -69,4 +69,5 @@ const Set<String> ownerUpgradeInventory = <String>{
   'focus_sessions',
   'learning_preferences',
   'archived_v25_records',
+  'feline_progress_events',
 };

@@ -10,6 +10,7 @@ const _newTables = {
   'focus_sessions',
   'learning_preferences',
   'archived_v25_records',
+  'feline_progress_events',
 };
 const _addedColumns = {
   'learning_sessions': [
@@ -98,13 +99,13 @@ void main() {
   });
 
   test(
-    'v26 preserves every v11 row and starts new local fields empty on upgrade and reopen',
+    'v27 preserves every v11 row and starts new local fields empty on upgrade and reopen',
     () async {
       for (var openings = 0; openings < 2; openings++) {
         await _openAndClose(file);
         final raw = sqlite.sqlite3.open(file.path);
         try {
-          expect(_version(raw), 26);
+          expect(_version(raw), 27);
           expect(_tables(raw), {...oldColumns.keys, ..._newTables});
           expect(_projectedRows(raw, oldColumns), oldRows);
           expect(_indexes(raw), containsAll(oldIndexes));
@@ -170,7 +171,7 @@ void main() {
   );
 
   test(
-    'fresh and upgraded v26 have equivalent columns, foreign keys and indexes',
+    'fresh and upgraded v27 have equivalent columns, foreign keys and indexes',
     () async {
       final freshFile = File('${directory.path}/fresh.sqlite');
       await _openAndClose(freshFile);
@@ -178,9 +179,9 @@ void main() {
       final fresh = sqlite.sqlite3.open(freshFile.path);
       final upgraded = sqlite.sqlite3.open(file.path);
       try {
-        expect(_version(fresh), 26);
-        expect(_version(upgraded), 26);
-        expect(_tables(fresh), hasLength(38));
+        expect(_version(fresh), 27);
+        expect(_version(upgraded), 27);
+        expect(_tables(fresh), hasLength(39));
         expect(_tables(fresh), {...oldColumns.keys, ..._newTables});
         expect(_schemaFacts(upgraded), _schemaFacts(fresh));
         expect(fresh.select('PRAGMA foreign_key_check'), isEmpty);
@@ -192,7 +193,7 @@ void main() {
     },
   );
 
-  test('pinned v12 study rows survive direct v26 upgrade and reopen', () async {
+  test('pinned v12 study rows survive direct v27 upgrade and reopen', () async {
     final pinnedFile = File('${directory.path}/pinned-v12.sqlite');
     final before = sqlite.sqlite3.open(pinnedFile.path);
     final columns = <String, List<String>>{};
@@ -232,7 +233,7 @@ void main() {
       before.close();
     }
 
-    final freshFile = File('${directory.path}/fresh-v26.sqlite');
+    final freshFile = File('${directory.path}/fresh-v27.sqlite');
     await _openAndClose(freshFile);
     final fresh = sqlite.sqlite3.open(
       freshFile.path,
@@ -246,7 +247,7 @@ void main() {
           mode: sqlite.OpenMode.readOnly,
         );
         try {
-          expect(_version(upgraded), 26);
+          expect(_version(upgraded), 27);
           expect(_schemaFacts(upgraded), _schemaFacts(fresh));
           expect(_projectedRows(upgraded, columns), rows);
           for (final table in ['learning_sessions', 'answer_attempts']) {
@@ -315,7 +316,7 @@ void main() {
       await _openAndClose(file);
       final repaired = sqlite.sqlite3.open(file.path);
       try {
-        expect(_version(repaired), 26);
+        expect(_version(repaired), 27);
         expect(_tables(repaired), {...oldColumns.keys, ..._newTables});
         expect(_projectedRows(repaired, oldColumns), oldRows);
         expect(repaired.select('PRAGMA foreign_key_check'), isEmpty);

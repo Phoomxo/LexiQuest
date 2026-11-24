@@ -142,6 +142,8 @@ def test_export_fixture_separates_local_scopes_from_cloud_deletion() -> None:
     assert frozenset(SCOPE_FIXTURE["exportV12"]) == new_export | V12_ADDITIONS
     assert len(SCOPE_FIXTURE["exportV26"]) == 36
     assert frozenset(SCOPE_FIXTURE["exportV26"]) == frozenset(SCOPE_FIXTURE["exportV12"]) | {"archived_v25_records"}
+    assert len(SCOPE_FIXTURE["exportV27"]) == 37
+    assert frozenset(SCOPE_FIXTURE["exportV27"]) == frozenset(SCOPE_FIXTURE["exportV26"]) | {"feline_progress_events"}
     assert cloud == old_export == CLOUD_DELETION_SCOPES
     assert V11_ADDITIONS == {
         "owner_calendar_epochs", "quest_claim_receipts", "streak_baselines",
@@ -149,11 +151,12 @@ def test_export_fixture_separates_local_scopes_from_cloud_deletion() -> None:
     }
 
 
-def test_v26_export_deletes_only_cloud_scopes_and_replays() -> None:
+@pytest.mark.parametrize("version", [26, 27])
+def test_versioned_export_deletes_only_cloud_scopes_and_replays(version: int) -> None:
     store = _Store()
     deleter = _Deleter(store)
     client = _client(service=_service(store, deleter))
-    body = _body_with_scopes(26, frozenset(SCOPE_FIXTURE["exportV26"]))
+    body = _body_with_scopes(version, frozenset(SCOPE_FIXTURE[f"exportV{version}"]))
     headers = {"Authorization": "Bearer valid-token"}
     first = client.post("/v1/account-deletions", headers=headers, json=body)
     second = client.post("/v1/account-deletions", headers=headers, json=body)
@@ -163,7 +166,7 @@ def test_v26_export_deletes_only_cloud_scopes_and_replays() -> None:
     assert deleter.calls[0][:3] == (OWNER, "firebase-user", CLOUD_DELETION_SCOPES)
 
 
-@pytest.mark.parametrize("version", [*range(13, 26), 27])
+@pytest.mark.parametrize("version", [*range(13, 26), 28])
 def test_unsupported_versions_reject_v26_scopes(version: int) -> None:
     store = _Store()
     deleter = _Deleter(store)
@@ -285,6 +288,8 @@ def test_v11_export_requires_every_added_scope(missing: str) -> None:
      (12, "exportV10", False), (12, "exportV12", True),
      (11, "exportV12", False), (13, "exportV12", False),
      (26, "exportV12", False), (26, "exportV26", True),
+     (26, "exportV27", False), (27, "exportV26", False),
+     (27, "exportV27", True),
      (12, "exportV26", False), (11, "exportV26", False),
      (10, "exportV26", False)],
 )

@@ -5,6 +5,7 @@ import '../../motivation/domain/timezone_policy.dart';
 import '../../motivation/data/drift_streak_repository.dart';
 import '../../quest/data/drift_quest_repository.dart';
 import '../../rewards/data/drift_reward_projection_rebuilder.dart';
+import '../../rewards/data/feline_review_credits.dart';
 import 'drift_associative_learning_adapter.dart';
 import 'drift_learning_projection_rebuilder.dart';
 import '../application/learning_layer_adapter.dart' show AssociationRecord;
@@ -307,6 +308,24 @@ final class DriftLearningRepository
               answerEvidenceJson: Value(answerEvidence),
             ),
           );
+      if (command.isCorrect &&
+          isFelineReviewPractice(
+            session.activityType,
+            command.promptMode,
+            hasSrsSnapshot: command.srsRecallSnapshot != null,
+          )) {
+        await database
+            .into(database.felineProgressEvents)
+            .insert(
+              db.FelineProgressEventsCompanion.insert(
+                id: felineReviewMarkerId(command.id),
+                ownerId: command.ownerId,
+                kind: 'review',
+                referenceId: Value(command.id),
+                occurredAtUtcMs: command.occurredAtUtc.millisecondsSinceEpoch,
+              ),
+            );
+      }
       final next = await projections.rebuildWord(
         ownerId: command.ownerId,
         wordId: command.wordId,

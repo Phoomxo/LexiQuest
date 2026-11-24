@@ -21,7 +21,7 @@ void main() {
         .map((row) => row.read<String>('name'))
         .get();
 
-    expect(database.schemaVersion, 26);
+    expect(database.schemaVersion, 27);
     expect(
       tableNames,
       containsAll(<String>[
@@ -49,6 +49,7 @@ void main() {
         'focus_sessions',
         'learning_preferences',
         'archived_v25_records',
+        'feline_progress_events',
       ]),
     );
   });
