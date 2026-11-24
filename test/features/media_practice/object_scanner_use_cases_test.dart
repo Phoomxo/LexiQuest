@@ -314,85 +314,94 @@ void main() {
     );
   });
 
-  test(
-    'classifies captured bytes and persists accepted word locally',
-    () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'scanner-usecase-',
-      );
-      addTearDown(() => directory.delete(recursive: true));
-      final modelBytes = utf8.encode('verified-test-model');
-      final modelFile = File('${directory.path}/model.tflite');
-      await modelFile.writeAsBytes(modelBytes);
-      final manifest = _manifest(modelBytes);
-      final runtime = _FakeRuntime();
-      ModelDelegate? openedDelegate;
-      final repository = _ModelRepository(
-        _activeRecord(manifest, modelFile.path),
-      );
-      final deviceModels = DeviceModelUseCases(
-        manifest: manifest,
-        repository: repository,
-        downloadManager: _uncalledManager(repository, directory),
-        openRuntime:
-            ({required path, required manifest, required delegate}) async {
-              openedDelegate = delegate;
-              return runtime;
-            },
-      );
-      final database = AppDatabase(NativeDatabase.memory());
-      addTearDown(database.close);
-      var id = 0;
-      final owners = DriftLocalOwnerRepository(
-        database,
-        generateId: () => 'owner-${id++}',
-        nowUtc: () => DateTime.utc(2026, 7, 30),
-      );
-      final vocabulary = VocabularyUseCases(
-        owners: owners,
-        vocabulary: DriftVocabularyRepository(database),
-        generateId: () => 'id-${id++}',
-        nowUtc: () => DateTime.utc(2026, 7, 30),
-      );
-      final camera = _FakeCamera();
-      final scanner = ObjectScannerUseCases(
-        camera: camera,
-        deviceModels: deviceModels,
-        vocabulary: vocabulary,
-        preprocessor: _FakePreprocessor(),
-      );
+  for (final useFieldIdentity in [false, true]) {
+    test(
+      useFieldIdentity
+          ? 'persists accepted word with shipped scanner model provenance'
+          : 'classifies captured bytes and persists accepted word locally',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'scanner-usecase-',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final modelBytes = utf8.encode('verified-test-model');
+        final modelFile = File('${directory.path}/model.tflite');
+        await modelFile.writeAsBytes(modelBytes);
+        final manifest = _manifest(
+          modelBytes,
+          useFieldIdentity: useFieldIdentity,
+        );
+        final runtime = _FakeRuntime();
+        ModelDelegate? openedDelegate;
+        final repository = _ModelRepository(
+          _activeRecord(manifest, modelFile.path),
+        );
+        final deviceModels = DeviceModelUseCases(
+          manifest: manifest,
+          repository: repository,
+          downloadManager: _uncalledManager(repository, directory),
+          openRuntime:
+              ({required path, required manifest, required delegate}) async {
+                openedDelegate = delegate;
+                return runtime;
+              },
+        );
+        final database = AppDatabase(NativeDatabase.memory());
+        addTearDown(database.close);
+        var id = 0;
+        final owners = DriftLocalOwnerRepository(
+          database,
+          generateId: () => 'owner-${id++}',
+          nowUtc: () => DateTime.utc(2026, 7, 30),
+        );
+        final vocabulary = VocabularyUseCases(
+          owners: owners,
+          vocabulary: DriftVocabularyRepository(database),
+          generateId: () => 'id-${id++}',
+          nowUtc: () => DateTime.utc(2026, 7, 30),
+        );
+        final camera = _FakeCamera();
+        final scanner = ObjectScannerUseCases(
+          camera: camera,
+          deviceModels: deviceModels,
+          vocabulary: vocabulary,
+          preprocessor: _FakePreprocessor(),
+        );
 
-      await scanner.initialize();
-      expect(openedDelegate, ModelDelegate.cpu);
-      final result = await scanner.captureAndClassify();
-      final accepted = await scanner.accept(result);
+        await scanner.initialize();
+        expect(openedDelegate, ModelDelegate.cpu);
+        final result = await scanner.captureAndClassify();
+        final accepted = await scanner.accept(result);
 
-      expect(result.primary.label, 'Apple');
-      expect(result.primary.confidence, 0.92);
-      expect(result.matchedClassification?.label, 'Apple');
-      expect(result.vocabulary?.englishWord, 'apple');
-      expect(result.modelId, manifest.id);
-      expect(
-        accepted.source,
-        'object-scanner:${manifest.id}@${manifest.version}',
-      );
-      expect(
-        await database.select(database.vocabularyWords).get(),
-        hasLength(1),
-      );
-      expect(
-        await database.select(database.outboxOperations).get(),
-        hasLength(2),
-      );
+        expect(result.primary.label, 'Apple');
+        expect(result.primary.confidence, 0.92);
+        expect(result.matchedClassification?.label, 'Apple');
+        expect(result.vocabulary?.englishWord, 'apple');
+        expect(result.modelId, manifest.id);
+        expect(
+          accepted.source,
+          useFieldIdentity
+              ? 'object-scanner:#hQM1ZIujt1YTlRFPNhn96AEB7y26-cIan_Xg8AaceXU'
+              : 'object-scanner:${manifest.id}@${manifest.version}',
+        );
+        expect(
+          await database.select(database.vocabularyWords).get(),
+          hasLength(1),
+        );
+        expect(
+          await database.select(database.outboxOperations).get(),
+          hasLength(2),
+        );
 
-      final duplicate = await scanner.accept(result);
-      expect(duplicate.id, accepted.id);
-      expect(
-        await database.select(database.vocabularyWords).get(),
-        hasLength(1),
-      );
-    },
-  );
+        final duplicate = await scanner.accept(result);
+        expect(duplicate.id, accepted.id);
+        expect(
+          await database.select(database.vocabularyWords).get(),
+          hasLength(1),
+        );
+      },
+    );
+  }
 
   test('keeps confidence paired with the classification that mapped', () async {
     final directory = await Directory.systemTemp.createTemp('scanner-map-');
@@ -504,23 +513,28 @@ final class _SwitchOwnerOnLookup implements LocalOwnerRepository {
   ) => persistent.bindFirebaseUid(ownerId, firebaseUid);
 }
 
-ModelManifest _manifest(List<int> bytes) => ModelManifest(
-  id: 'scanner-model',
-  version: 'v1',
-  minimumAppVersion: '1.0.0+1',
-  sourceUri: Uri.https('models.example', '/scanner.tflite'),
-  license: 'Apache-2.0',
-  licenseUri: Uri.https('models.example', '/LICENSE'),
-  expectedSha256: sha256.convert(bytes).toString(),
-  expectedBytes: bytes.length,
-  inputShape: const [1, 224, 224, 3],
-  inputType: ModelTensorType.uint8,
-  outputShape: const [1, 2],
-  outputType: ModelTensorType.uint8,
-  inputEncoding: ModelInputEncoding.rawUint8Rgb,
-  labelAssetName: 'labels.txt',
-  supportedDelegates: const {ModelDelegate.cpu, ModelDelegate.xnnpack},
-);
+ModelManifest _manifest(List<int> bytes, {bool useFieldIdentity = false}) =>
+    ModelManifest(
+      id: useFieldIdentity
+          ? ModelManifest.fieldImageClassifier.id
+          : 'scanner-model',
+      version: useFieldIdentity
+          ? ModelManifest.fieldImageClassifier.version
+          : 'v1',
+      minimumAppVersion: '1.0.0+1',
+      sourceUri: Uri.https('models.example', '/scanner.tflite'),
+      license: 'Apache-2.0',
+      licenseUri: Uri.https('models.example', '/LICENSE'),
+      expectedSha256: sha256.convert(bytes).toString(),
+      expectedBytes: bytes.length,
+      inputShape: const [1, 224, 224, 3],
+      inputType: ModelTensorType.uint8,
+      outputShape: const [1, 2],
+      outputType: ModelTensorType.uint8,
+      inputEncoding: ModelInputEncoding.rawUint8Rgb,
+      labelAssetName: 'labels.txt',
+      supportedDelegates: const {ModelDelegate.cpu, ModelDelegate.xnnpack},
+    );
 
 ModelDownloadRecord _activeRecord(ModelManifest manifest, String path) {
   return ModelDownloadRecord(

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../device_model/application/device_model_use_cases.dart';
@@ -239,7 +242,7 @@ final class ObjectScannerUseCases implements ObjectScannerController {
           meaning: mapped.thaiTranslation,
           partOfSpeech: 'noun',
           cefrLevel: mapped.cefrLevel,
-          source: 'object-scanner:${result.modelId}@${result.modelVersion}',
+          source: _scannerWordSource(result),
         ),
         expectedOwnerId: ownerId,
       );
@@ -254,6 +257,19 @@ final class ObjectScannerUseCases implements ObjectScannerController {
             word.normalizedMeaning == normalizedMeaning,
       );
     }
+  }
+
+  String _scannerWordSource(ObjectScanResult result) {
+    const prefix = 'object-scanner:';
+    final source = '$prefix${result.modelId}@${result.modelVersion}';
+    if (source.length <= vocabularySourceMaxLength) return source;
+
+    // Use the full model identity digest when the readable form is too long.
+    final model = utf8.encode(
+      jsonEncode([result.modelId, result.modelVersion]),
+    );
+    final digest = base64Url.encode(sha256.convert(model).bytes);
+    return '$prefix#${digest.replaceAll('=', '')}';
   }
 
   Future<VocabularyCategory> _findOrCreateCategory(

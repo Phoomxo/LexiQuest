@@ -314,7 +314,11 @@ final class VocabularyUseCases {
       'partOfSpeech',
       maxLength: maxPartOfSpeechLength,
     );
-    final canonicalSource = _required(source, 'source', maxLength: 60);
+    final canonicalSource = _required(
+      source,
+      'source',
+      maxLength: vocabularySourceMaxLength,
+    );
     final canonicalCefr = cefrLevel == null
         ? null
         : _required(cefrLevel, 'cefrLevel', maxLength: 12);

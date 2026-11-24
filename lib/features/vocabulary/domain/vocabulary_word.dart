@@ -1,3 +1,6 @@
+/// Maximum source length accepted by the vocabulary sync payload rules.
+const int vocabularySourceMaxLength = 60;
+
 final class VocabularyWord {
   const VocabularyWord({
     required this.id,
