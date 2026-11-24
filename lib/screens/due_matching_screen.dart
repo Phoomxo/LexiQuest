@@ -1,0 +1,318 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../config/m3_theme.dart';
+import '../features/learning/application/learning_use_cases.dart';
+import '../features/learning/domain/learning_models.dart';
+import '../runtime/app_dependencies.dart';
+import '../widgets/adaptive_content_pane.dart';
+
+class DueMatchingScreen extends StatefulWidget {
+  const DueMatchingScreen({super.key, required this.learning});
+
+  final LearningUseCases learning;
+
+  @override
+  State<DueMatchingScreen> createState() => _DueMatchingScreenState();
+}
+
+class _DueMatchingScreenState extends State<DueMatchingScreen> {
+  static const _initialHearts = 3;
+  final _matched = <String>{};
+  final _attempts = <String, int>{};
+  final _responseClock = Stopwatch();
+  AppDependencies? _scope;
+  StreamSubscription<void>? _ownerWrites;
+  bool _bound = false;
+  bool _invalidated = false;
+  String? _ownerId;
+  ({String sessionId, List<QuizWord> words})? _round;
+  QuizWord? _left;
+  QuizWord? _right;
+  ({String id, DateTime atUtc, int elapsedMs})? _pending;
+  LearningSessionSummary? _summary;
+  int _hearts = _initialHearts;
+  int _committed = 0;
+  bool _busy = true;
+  String? _feedback;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (_bound) {
+      if (!identical(_scope, scope)) _invalidate();
+      return;
+    }
+    _bound = true;
+    _scope = scope;
+    _ownerWrites = scope?.watchLocalOwnerWrites()?.listen(
+      (_) => _invalidate(),
+      onError: (Object _) => _invalidate(),
+    );
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _responseClock.stop();
+    unawaited(_ownerWrites?.cancel());
+    super.dispose();
+  }
+
+  void _invalidate() {
+    if (!mounted || _invalidated) return;
+    _responseClock.stop();
+    setState(() {
+      _invalidated = true;
+      _round = null;
+      _left = null;
+      _right = null;
+      _pending = null;
+      _summary = null;
+      _feedback = null;
+      _busy = false;
+      _error = 'บัญชีเปลี่ยนแล้ว กรุณาเปิดรอบใหม่';
+    });
+  }
+
+  Future<void> _load() async {
+    final learning = widget.learning;
+    try {
+      final owner = await learning.owners.getOrCreateActiveOwner();
+      if (!mounted || _invalidated) return;
+      final round = await learning.startDueMatching(expectedOwnerId: owner.id);
+      if (_scope?.database != null &&
+          await _scope?.readActiveOwnerId() != owner.id) {
+        _invalidate();
+        return;
+      }
+      if (!mounted || _invalidated) return;
+      setState(() {
+        _ownerId = owner.id;
+        _round = round;
+        _busy = false;
+      });
+      if (round != null) _responseClock.start();
+    } on Object {
+      if (mounted && !_invalidated) {
+        setState(() {
+          _error = 'เปิดรอบจับคู่ไม่สำเร็จ';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  void _select(QuizWord word, {required bool isSpelling}) {
+    if (_busy || _pending != null || _matched.contains(word.id)) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      if (isSpelling) {
+        _left = _left == word ? null : word;
+      } else {
+        _right = _right == word ? null : word;
+      }
+    });
+    if (_left != null && _right != null) unawaited(_submit());
+  }
+
+  Future<void> _submit() async {
+    final round = _round;
+    final left = _left;
+    final right = _right;
+    if (_busy || round == null || left == null || right == null) return;
+    final correct = left.id == right.id;
+    final number = (_attempts[left.id] ?? 0) + 1;
+    final pending = _pending ??= (
+      id: 'attempt:${round.sessionId}:pair:${_committed + 1}',
+      atUtc: widget.learning.nowUtc().toUtc(),
+      elapsedMs: _responseClock.elapsedMilliseconds,
+    );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.learning.recordAnswer(
+        sessionId: round.sessionId,
+        wordId: left.id,
+        promptMode: 'meaningChoice',
+        isCorrect: correct,
+        responseTimeMs: pending.elapsedMs,
+        attemptNumber: number,
+        attemptId: pending.id,
+        occurredAtUtc: pending.atUtc,
+        expectedOwnerId: _ownerId,
+      );
+    } on Object {
+      if (mounted && !_invalidated) {
+        setState(() {
+          _error = 'บันทึกคู่นี้ไม่สำเร็จ กรุณาลองอีกครั้ง';
+          _busy = false;
+        });
+      }
+      return;
+    }
+    if (!mounted || _invalidated) return;
+    if (correct) {
+      unawaited(SystemSound.play(SystemSoundType.click));
+    } else {
+      unawaited(HapticFeedback.mediumImpact());
+    }
+    setState(() {
+      _attempts[left.id] = number;
+      _committed++;
+      if (correct) {
+        _matched.add(left.id);
+        _feedback = '${left.spelling} จับคู่กับ ${left.meaning} ถูกต้อง';
+      } else {
+        _hearts--;
+        _feedback = 'คู่นี้ยังไม่ตรงกัน เหลือ $_hearts หัวใจ';
+      }
+      _left = null;
+      _right = null;
+      _pending = null;
+      _busy = false;
+      _responseClock.reset();
+    });
+    if (_roundOver) await _finish();
+  }
+
+  bool get _roundOver =>
+      _hearts == 0 || _matched.length == _round?.words.length;
+
+  Future<void> _finish() async {
+    final round = _round;
+    if (_busy || round == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _responseClock.stop();
+    });
+    try {
+      final summary = await widget.learning.finishSession(
+        round.sessionId,
+        expectedOwnerId: _ownerId,
+      );
+      if (mounted && !_invalidated) setState(() => _summary = summary);
+    } on Object {
+      if (mounted && !_invalidated) {
+        setState(() => _error = 'บันทึกผลรอบนี้ไม่สำเร็จ');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _column(List<QuizWord> words, {required bool isSpelling}) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(isSpelling ? 'คำอังกฤษ' : 'ความหมายไทย'),
+          for (final word in words)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _card(word, isSpelling: isSpelling),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(QuizWord word, {required bool isSpelling}) {
+    final selected = (isSpelling ? _left : _right) == word;
+    final matched = _matched.contains(word.id);
+    final label = isSpelling ? word.spelling : word.meaning;
+    return Semantics(
+      selected: selected || matched,
+      child: OutlinedButton(
+        key: ValueKey('match:${isSpelling ? 'word' : 'meaning'}:${word.id}'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          backgroundColor: selected
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : null,
+        ),
+        onPressed: _busy || _pending != null || matched || _roundOver
+            ? null
+            : () => _select(word, isSpelling: isSpelling),
+        child: Text(matched ? '$label ✓' : label, textAlign: TextAlign.center),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _round?.words;
+    final summary = _summary;
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: M3Theme.appBarToolbarHeight(context),
+          title: M3Theme.appBarTitle(context, 'จับคู่คำที่ถึงเวลาทบทวน'),
+        ),
+        body: SafeArea(
+          child: AdaptiveContentPane(
+            maxWidth: AdaptiveContentPane.formMaxWidth,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_busy) const LinearProgressIndicator(),
+                if (words == null && !_busy && _error == null)
+                  const Text('ต้องมีคำที่ถึงเวลาทบทวนต่างกันอย่างน้อย 4 คำ'),
+                if (words != null) ...[
+                  Text(
+                    'จับคู่สำเร็จ ${_matched.length} จาก ${words.length} คู่',
+                  ),
+                  Text('เหลือ $_hearts หัวใจ'),
+                  if (summary == null) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _column(words, isSpelling: true),
+                        const SizedBox(width: 12),
+                        _column([
+                          ...words.skip(1),
+                          words.first,
+                        ], isSpelling: false),
+                      ],
+                    ),
+                  ] else
+                    const Text('บันทึกผลรอบจับคู่แล้ว'),
+                ],
+                if (_feedback case final feedback?)
+                  Semantics(liveRegion: true, child: Text(feedback)),
+                if (_error case final error?) ...[
+                  Semantics(liveRegion: true, child: Text(error)),
+                  if (_pending != null)
+                    FilledButton(
+                      onPressed: _submit,
+                      child: const Text('ลองบันทึกอีกครั้ง'),
+                    )
+                  else if (_roundOver && words != null)
+                    FilledButton(
+                      onPressed: _finish,
+                      child: const Text('ลองบันทึกผลอีกครั้ง'),
+                    ),
+                ],
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: _busy ? null : () => Navigator.maybePop(context),
+                  child: const Text('กลับไปเลือกเกม'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

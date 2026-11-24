@@ -93,6 +93,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   bool _saving = false;
   bool _answerSaveFailed = false;
   String? _selected;
+  String? _clozeDraftOption;
   DateTime? _questionStartedAt;
   final List<QuizWord> _mistakes = [];
   String? _attemptId;
@@ -270,6 +271,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     _answerSaveFailed = false;
     _addingWords = false;
     _selected = null;
+    _clozeDraftOption = null;
     _questionStartedAt = null;
     _attemptId = null;
     _submittedAtUtc = null;
@@ -566,6 +568,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     _answered = response != null;
     final question = round.plan.questions[_index];
     _selected = response?.answerFor(question);
+    _clozeDraftOption = null;
     _revealed = response != null && _selected == null;
     _responseCorrect = response?.isCorrectFor(question) ?? false;
     if (question.kind == QuizPromptKind.clozeTyped) {
@@ -1035,6 +1038,9 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   Widget _buildQuestion(QuizSession session) {
     final question = session.questions[_index];
     final isCloze = question.kind.isCloze;
+    final selectBeforeChecking =
+        question.kind == QuizPromptKind.clozeChoice &&
+        question.options.length == 4;
     final isScramble = question.kind.isScramble;
     final isSentence = question.kind == QuizPromptKind.sentenceScramble;
     final settings = _round?.plan.settings;
@@ -1098,7 +1104,10 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             }),
             const SizedBox(height: 12),
             Text(
-              question.promptText,
+              question.promptText.replaceFirst(
+                '____',
+                _clozeDraftOption ?? '____',
+              ),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineMedium,
             ),
@@ -1184,23 +1193,51 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 ),
             ],
             const SizedBox(height: 24),
-            ...question.options.map((option) {
-              final feedbackColors = _answerColors(question, option);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: FilledButton.tonal(
-                  onPressed: _answered || _saving || _attemptId != null
-                      ? null
-                      : () => _record(question, option),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: feedbackColors?.background,
-                    foregroundColor: feedbackColors?.foreground,
+            if (selectBeforeChecking && !_answered) ...[
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in question.options)
+                    ChoiceChip(
+                      label: Text(option),
+                      selected: option == _clozeDraftOption,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      onSelected: _saving || _attemptId != null
+                          ? null
+                          : (selected) => setState(() {
+                              _clozeDraftOption = selected ? option : null;
+                            }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed:
+                    _saving || _attemptId != null || _clozeDraftOption == null
+                    ? null
+                    : () => _record(question, _clozeDraftOption),
+                child: const Text('ตรวจคำตอบ'),
+              ),
+            ] else
+              ...question.options.map((option) {
+                final feedbackColors = _answerColors(question, option);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: FilledButton.tonal(
+                    onPressed: _answered || _saving || _attemptId != null
+                        ? null
+                        : () => _record(question, option),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      backgroundColor: feedbackColors?.background,
+                      foregroundColor: feedbackColors?.foreground,
+                    ),
+                    child: Text(option),
                   ),
-                  child: Text(option),
-                ),
-              );
-            }),
+                );
+              }),
             const SizedBox(height: 16),
             if (_saving)
               const LinearProgressIndicator(semanticsLabel: 'กำลังบันทึกคำตอบ'),

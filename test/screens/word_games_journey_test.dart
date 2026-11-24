@@ -36,6 +36,81 @@ void main() {
     }
   });
 
+  testWidgets('due matching records real answers and updates SRS at 200%', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    try {
+      await fixture.openHome(tester);
+      const pairs = [
+        ('station', 'สถานีรถไฟ'),
+        ('platform', 'ชานชาลา'),
+        ('luggage', 'สัมภาระ'),
+        ('receipt', 'ใบเสร็จ'),
+      ];
+      await _withFrames(tester, 'four due words', () async {
+        final owner = await fixture.owners.getOrCreateActiveOwner();
+        for (final (spelling, meaning) in pairs) {
+          final word = await fixture.vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: fixture.categoryId,
+              spelling: spelling,
+              meaning: meaning,
+              partOfSpeech: 'noun',
+            ),
+          );
+          await fixture.database
+              .into(fixture.database.srsStates)
+              .insert(
+                SrsStatesCompanion.insert(
+                  id: 'due:${word.id}',
+                  ownerId: owner.id,
+                  wordId: word.id,
+                  dueAtUtcMs: fixture.now.millisecondsSinceEpoch,
+                  algorithmVersion: 1,
+                ),
+              );
+        }
+      });
+      await _openGames(tester);
+      await _tap(tester, 'จับคู่คำที่ถึงเวลาทบทวน');
+      await _tap(tester, 'station');
+      await _tap(tester, 'ชานชาลา');
+      await _wait(tester, find.text('คู่นี้ยังไม่ตรงกัน เหลือ 2 หัวใจ'));
+      for (final (spelling, meaning) in pairs) {
+        await _tap(tester, spelling);
+        await _tap(tester, meaning);
+        await _wait(tester, find.text('$spelling จับคู่กับ $meaning ถูกต้อง'));
+      }
+      await _wait(tester, find.text('บันทึกผลรอบจับคู่แล้ว'));
+      expect(tester.takeException(), isNull);
+      await _withFrames(tester, 'matching session and projections', () async {
+        final attempts = await fixture.database
+            .select(fixture.database.answerAttempts)
+            .get();
+        expect(attempts, hasLength(5));
+        expect(attempts.where((attempt) => attempt.isCorrect), hasLength(4));
+        final session = await fixture.database
+            .select(fixture.database.learningSessions)
+            .getSingle();
+        expect(session.activityType, 'dueMatching');
+        expect(session.state, 'completed');
+        final states = await fixture.database
+            .select(fixture.database.srsStates)
+            .get();
+        expect(states, hasLength(4));
+        expect(
+          states.every(
+            (state) => state.dueAtUtcMs > fixture.now.millisecondsSinceEpoch,
+          ),
+          isTrue,
+        );
+      });
+    } finally {
+      await fixture.close(tester);
+    }
+  });
+
   testWidgets('a set without an authored sentence stays in context', (
     tester,
   ) async {
@@ -103,6 +178,45 @@ void main() {
         await _withFrames(tester, 'answers after closing sentence', attempts),
         before,
       );
+    } finally {
+      await fixture.close(tester);
+    }
+  });
+
+  testWidgets('a four-choice cloze fills the gap before recording the answer', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    try {
+      await fixture.openHome(tester, includePlatform: true);
+      await _withFrames(tester, 'extra authored cloze choices', () async {
+        for (final (spelling, meaning) in [
+          ('luggage', 'สัมภาระ'),
+          ('receipt', 'ใบเสร็จ'),
+        ]) {
+          await fixture.vocabulary.createWord(
+            CreateWordCommand(
+              categoryId: fixture.categoryId,
+              spelling: spelling,
+              meaning: meaning,
+              partOfSpeech: 'noun',
+            ),
+          );
+        }
+      });
+      await _tap(tester, 'ดูแบบฝึกทั้งหมด');
+      await _tap(tester, 'เติมคำในประโยคแบบเลือก');
+      await _tap(tester, _categoryName);
+      await _tapVisible(tester, find.widgetWithText(ChoiceChip, 'platform'));
+      await _wait(tester, find.text('The train is at platform two.'));
+      Future<List<AnswerAttempt>> attempts() =>
+          fixture.database.select(fixture.database.answerAttempts).get();
+      expect(await _withFrames(tester, 'cloze preview', attempts), isEmpty);
+      await _tap(tester, 'ตรวจคำตอบ');
+      await _wait(tester, find.text('เติมคำได้ถูกต้อง'));
+      final saved = await _withFrames(tester, 'cloze confirmation', attempts);
+      expect(saved.single.isCorrect, isTrue);
+      expect(saved.single.promptMode, 'clozeChoice');
     } finally {
       await fixture.close(tester);
     }

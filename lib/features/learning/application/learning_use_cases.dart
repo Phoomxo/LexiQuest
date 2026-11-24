@@ -580,6 +580,61 @@ final class LearningUseCases {
     );
   }
 
+  Future<({String sessionId, List<QuizWord> words})?> startDueMatching({
+    required String expectedOwnerId,
+  }) async {
+    final ownerId = await _reviewOwner(expectedOwnerId);
+    final now = _now();
+    final due = await repository.listDueWords(
+      ownerId: ownerId,
+      nowUtc: now,
+      limit: 100,
+    );
+    final bySpelling = <String, List<QuizWord>>{};
+    for (final word in due) {
+      final spelling = word.spelling.trim().toLowerCase();
+      final meaning = word.meaning.trim().toLowerCase();
+      if (spelling.isEmpty || meaning.isEmpty) continue;
+      bySpelling.putIfAbsent(spelling, () => []).add(word);
+    }
+    final byMeaning = <String, QuizWord>{};
+    bool assign(String spelling, Set<String> visitedMeanings) {
+      for (final word in bySpelling[spelling]!) {
+        final meaning = word.meaning.trim().toLowerCase();
+        if (!visitedMeanings.add(meaning)) continue;
+        final previous = byMeaning[meaning];
+        if (previous == null ||
+            assign(previous.spelling.trim().toLowerCase(), visitedMeanings)) {
+          byMeaning[meaning] = word;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    for (final spelling in bySpelling.keys) {
+      assign(spelling, <String>{});
+      if (byMeaning.length == 4) break;
+    }
+    if (byMeaning.length < 4) return null;
+
+    final sessionId = 'session:${_nextId()}';
+    await repository.startSession(
+      LearningSessionDraft(
+        id: sessionId,
+        ownerId: ownerId,
+        activityType: 'dueMatching',
+        startedAtUtc: now,
+        appVersion: buildInfo.version,
+        buildId: buildInfo.buildId,
+      ),
+    );
+    return (
+      sessionId: sessionId,
+      words: List<QuizWord>.unmodifiable(byMeaning.values),
+    );
+  }
+
   Future<QuizSession> startWeaknessPractice({
     required Iterable<String> wordIds,
     int limit = 20,

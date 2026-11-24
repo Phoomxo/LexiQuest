@@ -23,6 +23,30 @@ void main() {
     );
   });
 
+  test('choice adds only the two verified nouns from the target set', () {
+    const luggage = QuizWord(
+      id: 'luggage',
+      categoryId: 'travel',
+      spelling: 'luggage',
+      meaning: 'สัมภาระ',
+      partOfSpeech: 'noun',
+    );
+    const receipt = QuizWord(
+      id: 'receipt',
+      categoryId: 'travel',
+      spelling: 'receipt',
+      meaning: 'ใบเสร็จ',
+      partOfSpeech: 'noun',
+    );
+    final question = ClozePromptPolicy.build(
+      words: [_platform, _ticket, receipt, _station, luggage],
+      kind: QuizPromptKind.clozeChoice,
+    ).single;
+    expect(question.options, ['ticket', 'luggage', 'platform', 'receipt']);
+    expect(question.correctAnswer, 'platform');
+    expect(ClozePromptPolicy.distractorMeaning(' receipt '), 'ใบเสร็จ');
+  });
+
   test(
     'typed cloze accepts the two authored forms without showing choices',
     () {

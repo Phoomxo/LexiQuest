@@ -9,6 +9,8 @@ import '../runtime/field_feature_registry.dart';
 import '../runtime/registries/feature_registry.dart';
 import '../widgets/adaptive_content_pane.dart';
 import 'boss_battle_screen.dart';
+import 'crossword_screen.dart';
+import 'due_matching_screen.dart';
 import 'quiz_screen.dart';
 import 'select_category_for_quiz.dart';
 
@@ -39,6 +41,13 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
         scope.features.isVisible(Feature.quiz) &&
         scope.features.isVisible(Feature.vocabulary);
   }
+
+  bool _canMatch(AppDependencies? scope) =>
+      scope != null &&
+      (widget.featureRegistry ?? scope.fieldFeatures).isVisible(
+        FieldFeature.srs,
+      ) &&
+      scope.features.isVisible(Feature.srs);
 
   Future<void> _open(QuizPromptKind kind) async {
     final scope = AppDependenciesScope.maybeOf(context);
@@ -134,9 +143,60 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
     );
   }
 
+  void _openMatching() {
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (_opening ||
+        !_available(scope) ||
+        !_canMatch(scope) ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    AppNavigator.pushPage<void>(
+      context,
+      AppPage<void>(
+        name: 'learning/word-games/due-matching',
+        builder: (_) => DueMatchingScreen(learning: scope!.learning!),
+      ),
+    );
+  }
+
+  Future<void> _openCrossword() async {
+    final scope = AppDependenciesScope.maybeOf(context);
+    if (_opening || scope == null || !_available(scope)) return;
+    setState(() => _opening = true);
+    try {
+      final owner = await scope.learning!.owners.getOrCreateActiveOwner();
+      if (!mounted ||
+          !identical(scope, AppDependenciesScope.maybeOf(context)) ||
+          !_available(scope) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      await AppNavigator.pushPage<void>(
+        context,
+        AppPage<void>(
+          name: 'learning/word-games/crossword',
+          builder: (_) => CrosswordScreen(
+            vocabulary: scope.vocabulary,
+            expectedOwnerId: owner.id,
+          ),
+        ),
+      );
+    } on Object {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('เปิดอักษรไขว้ไม่สำเร็จ')));
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final available = _available(AppDependenciesScope.maybeOf(context));
+    final scope = AppDependenciesScope.maybeOf(context);
+    final available = _available(scope);
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
@@ -174,6 +234,21 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
                   subtitle: const Text('สะกดคำตามความหมายเพื่อผ่านด่าน'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _opening ? null : _openSpellingStage,
+                ),
+                if (_canMatch(scope))
+                  ListTile(
+                    leading: const Icon(Icons.compare_arrows),
+                    title: const Text('จับคู่คำที่ถึงเวลาทบทวน'),
+                    subtitle: const Text('จับคู่คำอังกฤษกับความหมายไทย 4 คู่'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _opening ? null : _openMatching,
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.grid_on),
+                  title: const Text('อักษรไขว้'),
+                  subtitle: const Text('เติมคำอังกฤษจากคำใบ้ในตาราง 5 × 5'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _opening ? null : _openCrossword,
                 ),
               ],
               const SizedBox(height: 16),
