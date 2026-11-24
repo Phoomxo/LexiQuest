@@ -425,16 +425,27 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
                       child: const Text('กลับไปเลือกบทเรียน'),
                     ),
                   ] else ...[
-                    _nextStep(
-                      context,
-                      journey,
-                      loading:
-                          snapshot.connectionState == ConnectionState.waiting,
-                      hasError: loaded && snapshot.hasError,
-                    ),
-                    TextButton(
-                      onPressed: _browseSampleDeck,
-                      child: const Text('เลือกคำตัวอย่างทุกระดับ'),
+                    ExpansionTile(
+                      key: const ValueKey('world-map-activities'),
+                      leading: const Icon(Icons.route_outlined),
+                      title: const Text('กิจกรรมถัดไป'),
+                      subtitle: cleared == null
+                          ? null
+                          : Text('ผ่าน $cleared จาก ${_nodes.length} ด่าน'),
+                      children: [
+                        _nextStep(
+                          context,
+                          journey,
+                          loading:
+                              snapshot.connectionState ==
+                              ConnectionState.waiting,
+                          hasError: loaded && snapshot.hasError,
+                        ),
+                        TextButton(
+                          onPressed: _browseSampleDeck,
+                          child: const Text('เลือกคำตัวอย่างทุกระดับ'),
+                        ),
+                      ],
                     ),
                     for (var index = 0; index < _nodes.length; index++) ...[
                       if (index == _chestPosition)
@@ -506,7 +517,6 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text('ผ่าน $cleared จาก ${_nodes.length} ด่าน'),
                     if (progress?.learningDays?.status ==
                         StreakFoldStatus.ready)
                       DecoratedBox(
@@ -544,11 +554,6 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
               ] else if (journey?.assessment != null)
                 const Text('ยังอ่านผลเส้นทางไม่ได้ เลือกคำตัวอย่างได้ตามปกติ'),
               const SizedBox(height: 10),
-              Semantics(
-                header: true,
-                child: Text('กิจกรรมถัดไป', style: theme.textTheme.titleSmall),
-              ),
-              const SizedBox(height: 4),
               if (loading)
                 const LinearProgressIndicator(
                   semanticsLabel: 'กำลังอ่านผลการฝึก',

@@ -51,6 +51,37 @@ void main() {
     expect(find.text('ระดับ B2'), findsOneWidget);
   });
 
+  testWidgets(
+    '320dp map initially exposes three full stage faces before opening activities',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const MaterialApp(home: LearningWorldMapScreen()),
+      );
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(find.byType(ListView));
+      for (final level in ['A1', 'A2', 'B1']) {
+        final face = tester.getRect(
+          find.byKey(ValueKey('world-map-face:$level')),
+        );
+        expect(
+          viewport.intersect(face),
+          face,
+          reason: 'Full $level face above fold',
+        );
+      }
+      expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsNothing);
+      await _tapMap(tester, find.text('กิจกรรมถัดไป'));
+      await tester.pumpAndSettle();
+      expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('roadmap does not invent locked progress and supports dark 2x', (
     tester,
   ) async {
@@ -189,7 +220,9 @@ void main() {
         ),
       );
       final review = find.text('เปิดศูนย์ทบทวน');
+      await _tapMap(tester, find.text('กิจกรรมถัดไป'));
       await _waitFor(tester, review);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(
         find.text('พร้อมฝึกนึกคำ station จากชุด การเดินทาง'),
         findsOneWidget,
@@ -377,6 +410,8 @@ void main() {
       final assessmentEntry = find.byKey(
         const ValueKey('world-map-assessment'),
       );
+      await _tapMap(tester, find.text('กิจกรรมถัดไป'), scrollDelta: -150);
+      await tester.pumpAndSettle();
       await _tapMap(tester, assessmentEntry, scrollDelta: -150);
       final start = find.byKey(const ValueKey('assessment-start'));
       await _waitFor(tester, start);
