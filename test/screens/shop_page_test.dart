@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/config/m3_theme.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
@@ -12,12 +13,19 @@ import 'package:vocab_learning_app/features/identity/data/drift_local_owner_repo
 import 'package:vocab_learning_app/features/learning/application/learning_use_cases.dart';
 import 'package:vocab_learning_app/features/learning/data/drift_learning_repository.dart';
 import 'package:vocab_learning_app/features/learning/domain/learning_models.dart';
+import 'package:vocab_learning_app/features/motivation/application/focus_use_cases.dart';
+import 'package:vocab_learning_app/features/motivation/data/drift_focus_repository.dart';
+import 'package:vocab_learning_app/features/motivation/data/drift_streak_repository.dart';
+import 'package:vocab_learning_app/features/motivation/domain/focus_models.dart';
+import 'package:vocab_learning_app/features/progress/application/progress_use_cases.dart';
+import 'package:vocab_learning_app/features/progress/data/drift_progress_queries.dart';
 import 'package:vocab_learning_app/features/rewards/application/reward_use_cases.dart';
 import 'package:vocab_learning_app/features/rewards/data/drift_reward_repository.dart';
 import 'package:vocab_learning_app/features/rewards/domain/reward_models.dart';
 import 'package:vocab_learning_app/features/vocabulary/application/vocabulary_use_cases.dart';
 import 'package:vocab_learning_app/features/vocabulary/data/drift_vocabulary_repository.dart';
 import 'package:vocab_learning_app/screens/shop_page.dart';
+import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/feline_sanctuary_screen.dart';
 import 'package:vocab_learning_app/screens/srs_flashcards_screen.dart';
 import 'package:vocab_learning_app/runtime/app_dependencies.dart';
@@ -79,6 +87,119 @@ void main() {
   });
 
   tearDown(() => database.close());
+
+  shopTestWidgets(
+    '320dp home keeps the cat bond level together at normal size',
+    (tester) async {
+      await (FontLoader(
+            'NotoSansThai',
+          )..addFont(rootBundle.load('assets/fonts/NotoSansThai-Variable.ttf')))
+          .load();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      var scale = 1.0;
+      var sanctuaryOpens = 0;
+      final dependencies = AppDependencies(
+        runtimeStatus: const AppRuntimeStatus(
+          localData: RuntimeAvailability.ready,
+          firebase: RuntimeAvailability.unavailable,
+          supabase: RuntimeAvailability.unavailable,
+          backends: RuntimeAvailability.unavailable,
+        ),
+        config: null,
+        guestSessionService: _UnusedGuest(),
+        felineCare: feline,
+        focus: FocusUseCases(
+          repository: DriftFocusRepository(
+            database,
+            calendar: DriftStreakRepository(database),
+          ),
+          owners: owners,
+          clock: MonotonicFocusClock(continuityId: 'synthetic-home-layout'),
+          generateId: () => 'synthetic-home-focus',
+        ),
+        progress: ProgressUseCases(
+          owners: owners,
+          queries: DriftProgressQueries(database),
+          nowUtc: () => careNow,
+        ),
+      );
+      Widget app() => AppDependenciesScope(
+        dependencies: dependencies,
+        child: MaterialApp(
+          theme: M3Theme.porcelainTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: ChooseModeScreen(
+            onOpenSanctuary: () => sanctuaryOpens++,
+            onOpenMenu: () => fail('Unexpected menu tap'),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+      const bondLabel = 'ความผูกพันระดับ 1';
+      final bond = find.text(bondLabel);
+      await _waitFor(tester, bond);
+      final paragraph = tester.renderObject<RenderParagraph>(bond);
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: bondLabel.length),
+      );
+      expect(boxes, isNotEmpty);
+      expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+
+      scale = 2;
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      expect(bond.hitTestable(), findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(bond).didExceedMaxLines,
+        isFalse,
+      );
+      await tester.tap(bond.hitTestable());
+      expect(sanctuaryOpens, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  shopTestWidgets('320dp sanctuary shows both care actions above navigation', (
+    tester,
+  ) async {
+    await (FontLoader('NotoSansThai')
+          ..addFont(rootBundle.load('assets/fonts/NotoSansThai-Variable.ttf')))
+        .load();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: M3Theme.porcelainTheme,
+        home: Scaffold(
+          bottomNavigationBar: const SizedBox(height: 90),
+          body: FelineSanctuaryScreen(
+            rewards: rewards,
+            felineCare: feline,
+            expectedOwnerId: 'local:shop-owner',
+          ),
+        ),
+      ),
+    );
+    final feed = find.text('ให้อาหาร');
+    await _waitFor(tester, feed);
+    expect(find.text('แปรงขน').hitTestable(), findsOneWidget);
+    expect(feed.hitTestable(), findsOneWidget);
+    await tester.tap(feed.hitTestable());
+    await _waitFor(tester, find.text('ให้อาหารแล้ว'));
+    expect(tester.takeException(), isNull);
+  });
 
   shopTestWidgets(
     'sanctuary review task opens the owner deck and returning alone earns no coins',

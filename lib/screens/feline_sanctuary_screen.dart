@@ -249,6 +249,7 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
 
   Widget _buildPage(BuildContext context) {
     final account = _account;
+    final compact = MediaQuery.sizeOf(context).width < 360;
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
@@ -261,10 +262,10 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
         maxWidth: AdaptiveContentPane.formMaxWidth,
         child: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, compact ? 8 : 16, 16, 16),
             children: [
               if (account != null)
-                ..._sanctuary(context, account)
+                ..._sanctuary(context, account, compact: compact)
               else if (_invalidated)
                 Semantics(
                   liveRegion: true,
@@ -287,7 +288,11 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
     );
   }
 
-  List<Widget> _sanctuary(BuildContext context, RewardAccount account) {
+  List<Widget> _sanctuary(
+    BuildContext context,
+    RewardAccount account, {
+    required bool compact,
+  }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final fieldFeatures =
@@ -323,7 +328,10 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
       Card(
         color: M3Theme.surface,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: compact ? 12 : 20,
+          ),
           child: Column(
             children: [
               ExcludeSemantics(
@@ -338,14 +346,14 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
                           ? 'feline-portrait-silk-collar'
                           : 'feline-portrait',
                     ),
-                    size: const Size.square(108),
+                    size: Size.square(compact ? 88 : 108),
                     painter: KhaoManeePortrait(
                       collar: progress?.collarUnlocked == true,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: compact ? 8 : 12),
               Semantics(
                 header: true,
                 child: Text(
@@ -379,7 +387,7 @@ class _FelineSanctuaryScreenState extends State<FelineSanctuaryScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 16),
+      SizedBox(height: compact ? 8 : 16),
       Semantics(
         header: true,
         child: Text('ดูแลขาวมณี', style: theme.textTheme.titleMedium),

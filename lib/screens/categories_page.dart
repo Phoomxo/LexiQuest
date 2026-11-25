@@ -38,6 +38,10 @@ class CategoriesPage extends StatefulWidget {
 }
 
 class _CategoriesPageState extends State<CategoriesPage> {
+  static final _compactLibraryActionStyle = OutlinedButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+  );
+
   final _searchController = TextEditingController();
   String _query = '';
   String? _cefrLevel;
@@ -329,8 +333,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       sliver: SliverToBoxAdapter(
                         child: Wrap(
                           spacing: 8,
+                          runSpacing: 4,
                           children: [
                             OutlinedButton.icon(
+                              style: compact
+                                  ? _compactLibraryActionStyle
+                                  : null,
                               onPressed: () => AppNavigator.pushPage<void>(
                                 context,
                                 AppPage<void>(
@@ -361,6 +369,9 @@ class _CategoriesPageState extends State<CategoriesPage> {
                             ),
                             if (ReviewDeskScreen.available(_dependencies))
                               OutlinedButton.icon(
+                                style: compact
+                                    ? _compactLibraryActionStyle
+                                    : null,
                                 onPressed: () {
                                   if (!identical(
                                         libraryContext,

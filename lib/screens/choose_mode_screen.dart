@@ -340,6 +340,8 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                 color: Colors.white.withValues(alpha: .13),
                 borderRadius: BorderRadius.circular(16),
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  horizontalTitleGap: 8,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),

@@ -369,6 +369,11 @@ void main() {
         expect(box.right, lessThanOrEqualTo(paragraph.size.width + 1));
         expect(box.bottom, lessThanOrEqualTo(paragraph.size.height + 1));
       }
+      final import = find.widgetWithText(OutlinedButton, 'นำเข้าชุดคำ');
+      final review = find.widgetWithText(OutlinedButton, 'ทบทวนคำศัพท์');
+      expect(import.hitTestable(), findsOneWidget);
+      expect(review.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(import).dy, tester.getTopLeft(review).dy);
       final addWord = find.byTooltip('เพิ่มคำ');
       expect(addWord.hitTestable(), findsOneWidget);
       await tester.tap(addWord);
