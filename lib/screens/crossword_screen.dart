@@ -282,6 +282,7 @@ class _CrosswordGameState extends State<_CrosswordGame> {
           ? 'ไขปริศนาครบทุกคำแล้ว'
           : 'เหลืออีก $remaining คำ แตะช่องเพื่อเติมหรือแก้ตัวอักษร';
     });
+    _contentScroll.jumpTo(0);
     if (_puzzle.solved.length == _puzzle.clues.length) {
       if (widget.learning?.supportsArcadeResults == true) {
         unawaited(_saveResult());
@@ -445,16 +446,6 @@ class _CrosswordGameState extends State<_CrosswordGame> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Chip(
-                    label: Text('${_puzzle.clues.length} คำใบ้'),
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.primaryContainer,
-                    side: BorderSide.none,
-                  ),
-                ),
                 _CrosswordGrid(
                   puzzle: _puzzle,
                   onSelect: _canEdit

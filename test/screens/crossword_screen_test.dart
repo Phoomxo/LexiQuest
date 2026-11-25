@@ -110,7 +110,8 @@ void main() {
         final clue = tester.getRect(
           find.byKey(const ValueKey('crossword-current-clue')),
         );
-        expect(grid.top, greaterThanOrEqualTo(0));
+        final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+        expect(grid.top, greaterThan(appBarBottom));
         expect(grid.bottom, lessThan(640));
         expect(grid.bottom, lessThan(clue.top));
         expect(firstRowSecondCell.hitTestable(), findsOneWidget);
@@ -180,6 +181,11 @@ void main() {
         );
         await _tap(tester, find.text('ตรวจตัวอักษร'));
         await _waitFor(tester, find.text('ลองบันทึกผลอีกครั้ง'));
+        final checkedGrid = tester.getRect(
+          find.byKey(const ValueKey('crossword-grid')),
+        );
+        expect(checkedGrid.top, greaterThan(appBarBottom));
+        expect(checkedGrid.bottom, lessThan(640));
         final committedBeforeRetry = await tester.runAsync(
           () => learning.latestArcadeResult(
             expectedOwnerId: category.ownerId,

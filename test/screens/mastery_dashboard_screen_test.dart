@@ -43,6 +43,11 @@ void main() {
   testWidgets('empty dashboard refresh reads the current SQLite catalog', (
     tester,
   ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640)
+      ..padding = const FakeViewPadding(bottom: 24);
+    addTearDown(tester.view.reset);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final source = ProgressUseCases(
@@ -98,6 +103,14 @@ void main() {
     expect(find.text('Integrity Check ผ่าน 100%'), findsOneWidget);
     expect(syncRuns, 1);
     expect(find.text('ซิงก์แล้ว · ส่ง 2 รับ 0 รายการ'), findsOneWidget);
+    final scrollView = find.byType(Scrollable);
+    expect(tester.getBottomLeft(scrollView).dy, lessThanOrEqualTo(616));
+    final settings = find.text('ไปยังหน้าตั้งค่าและความเป็นส่วนตัว');
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('ตั้งค่า'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

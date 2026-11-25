@@ -173,6 +173,41 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('compact setup keeps every count selectable in order', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuizScreen(
+          learning: learning,
+          categoryId: 'category-1',
+          expectedOwnerId: 'local:guest',
+          configureRound: true,
+        ),
+      ),
+    );
+    final first = find.text('1 คำ');
+    await _pumpUntilFound(tester, first);
+    final options = [for (var count = 1; count <= 10; count++) count, 20];
+    for (final count in options) {
+      expect(find.text('$count คำ'), findsOneWidget);
+    }
+    final firstRow = tester.getCenter(first).dy;
+    expect(tester.getCenter(find.text('4 คำ')).dy, firstRow);
+    await tapPrompt(tester, '20 คำ');
+    expect(
+      find.text('คำไม่พอสำหรับรอบนี้ เลือกได้สูงสุด 2 คำ'),
+      findsOneWidget,
+    );
+    await tapPrompt(tester, '1 คำ');
+    expect(find.text('ฝึกได้ 2 คำ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mode in [
     ('เลือกคำอังกฤษจากความหมายไทย', QuizPromptKind.spellingChoice),
     ('อ่านนิยามแล้วหาคำ', QuizPromptKind.definitionChoice),

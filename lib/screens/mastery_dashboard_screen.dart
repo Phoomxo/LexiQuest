@@ -447,95 +447,99 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
                 ),
               ],
       ),
-      body: AdaptiveContentPane(
-        child: Column(
-          children: [
-            _ProgressActions(
-              loader: widget.loader,
-              features: features,
-              onWeaknessReturn: _refresh,
-            ),
-            Expanded(
-              child: FutureBuilder<ProgressSnapshot>(
-                future: _load,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'กำลังอ่านประวัติการเรียน',
-                      ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return _DashboardMessage(
-                      'ไม่สามารถอ่านประวัติการเรียนในเครื่องได้',
-                      onRetry: _refresh,
-                    );
-                  }
-                  if (!snapshot.hasData) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'กำลังอ่านประวัติการเรียน',
-                      ),
-                    );
-                  }
-                  final progress = snapshot.data!;
-                  if (progress.sampleSize == 0 &&
-                      progress.recentSessions.isEmpty &&
-                      progress.learningDays == null &&
-                      progress.quests == null) {
-                    return _DashboardMessage(
-                      'ยังไม่มีคำตอบที่บันทึกไว้\nคำนวณจาก 0 คำตอบ',
-                      extra: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _sampleChartButton(context),
-                          if (AppDependenciesScope.maybeOf(context)?.progress
-                              case final source?) ...[
-                            _DatabaseHealthCard(
-                              key: ValueKey((source, progress.ownerId)),
-                              source: source,
-                              ownerId: progress.ownerId,
-                              vocabularyWordCount: progress.vocabularyWordCount,
-                            ),
-                            const SizedBox(height: 8),
-                            const _PrivacySettingsButton(),
-                            const BackendStatusCard(),
-                          ],
-                        ],
-                      ),
-                    );
-                  }
-                  return _DashboardBody(
-                    progress,
-                    onOpenSession: _openSession,
-                    openingSessionId: _openingSessionId,
-                    showMotivation:
-                        features.isVisible(FieldFeature.mastery) &&
-                        (AppDependenciesScope.maybeOf(
-                              context,
-                            )?.features.isVisible(Feature.mastery) ??
-                            true),
-                    showQuests:
-                        AppDependenciesScope.maybeOf(
-                          context,
-                        )?.features.isVisible(Feature.questV2) ??
-                        true,
-                    onClaim:
-                        AppDependenciesScope.maybeOf(context)?.rewards == null
-                        ? null
-                        : (card) => _claimQuest(progress, card),
-                    claimingInstanceId: _claimingInstanceId,
-                    onRecover:
-                        AppDependenciesScope.maybeOf(context)?.streak == null
-                        ? null
-                        : () => _recoverDays(progress),
-                    recoveringDays: _recoveringDays,
-                  );
-                },
+      body: SafeArea(
+        top: false,
+        child: AdaptiveContentPane(
+          child: Column(
+            children: [
+              _ProgressActions(
+                loader: widget.loader,
+                features: features,
+                onWeaknessReturn: _refresh,
               ),
-            ),
-          ],
+              Expanded(
+                child: FutureBuilder<ProgressSnapshot>(
+                  future: _load,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: 'กำลังอ่านประวัติการเรียน',
+                        ),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return _DashboardMessage(
+                        'ไม่สามารถอ่านประวัติการเรียนในเครื่องได้',
+                        onRetry: _refresh,
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: 'กำลังอ่านประวัติการเรียน',
+                        ),
+                      );
+                    }
+                    final progress = snapshot.data!;
+                    if (progress.sampleSize == 0 &&
+                        progress.recentSessions.isEmpty &&
+                        progress.learningDays == null &&
+                        progress.quests == null) {
+                      return _DashboardMessage(
+                        'ยังไม่มีคำตอบที่บันทึกไว้\nคำนวณจาก 0 คำตอบ',
+                        extra: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _sampleChartButton(context),
+                            if (AppDependenciesScope.maybeOf(context)?.progress
+                                case final source?) ...[
+                              _DatabaseHealthCard(
+                                key: ValueKey((source, progress.ownerId)),
+                                source: source,
+                                ownerId: progress.ownerId,
+                                vocabularyWordCount:
+                                    progress.vocabularyWordCount,
+                              ),
+                              const SizedBox(height: 8),
+                              const _PrivacySettingsButton(),
+                              const BackendStatusCard(),
+                            ],
+                          ],
+                        ),
+                      );
+                    }
+                    return _DashboardBody(
+                      progress,
+                      onOpenSession: _openSession,
+                      openingSessionId: _openingSessionId,
+                      showMotivation:
+                          features.isVisible(FieldFeature.mastery) &&
+                          (AppDependenciesScope.maybeOf(
+                                context,
+                              )?.features.isVisible(Feature.mastery) ??
+                              true),
+                      showQuests:
+                          AppDependenciesScope.maybeOf(
+                            context,
+                          )?.features.isVisible(Feature.questV2) ??
+                          true,
+                      onClaim:
+                          AppDependenciesScope.maybeOf(context)?.rewards == null
+                          ? null
+                          : (card) => _claimQuest(progress, card),
+                      claimingInstanceId: _claimingInstanceId,
+                      onRecover:
+                          AppDependenciesScope.maybeOf(context)?.streak == null
+                          ? null
+                          : () => _recoverDays(progress),
+                      recoveringDays: _recoveringDays,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1399,7 +1403,7 @@ class _PrivacySettingsButton extends StatelessWidget {
         AppPage<void>(name: 'settings', builder: (_) => const SettingScreen()),
       ),
       icon: const Icon(Icons.settings_outlined),
-      label: const Text('ไปยังหน้าตั้งค่าและความเป็นส่วนตัว →'),
+      label: const Text('ไปยังหน้าตั้งค่าและความเป็นส่วนตัว'),
     ),
   );
 }

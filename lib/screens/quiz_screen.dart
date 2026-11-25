@@ -947,25 +947,35 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                     const Text('จำนวนคำ'),
                     Wrap(
                       spacing: 8,
-                      runSpacing: 8,
+                      runSpacing: 4,
                       children: [
-                        for (final option in [
-                          5,
-                          10,
-                          20,
+                        for (final option in const [
                           1,
                           2,
                           3,
                           4,
+                          5,
                           6,
                           7,
                           8,
                           9,
+                          10,
+                          20,
                         ])
-                          _setupChoice(
-                            '$option คำ',
-                            count == option,
-                            () => setState(() => _questionCount = option),
+                          ChoiceChip(
+                            label: Text('$option คำ'),
+                            selected: count == option,
+                            showCheckmark: false,
+                            padding: EdgeInsets.zero,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            labelStyle: count == option
+                                ? const TextStyle(fontWeight: FontWeight.bold)
+                                : null,
+                            onSelected: (_) =>
+                                setState(() => _questionCount = option),
                           ),
                       ],
                     ),
