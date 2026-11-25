@@ -33,17 +33,16 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LearningWorldMapScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('แผนที่การเรียนรู้'), findsOneWidget);
-    expect(find.text('เกาะเริ่มต้น · ระดับ A1'), findsOneWidget);
+    expect(find.text('แผนที่หลักสูตร CEFR'), findsOneWidget);
+    expect(find.text('A1 เกาะเริ่มต้น'), findsOneWidget);
   });
 
   testWidgets('campaign node opens the matching CEFR level', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: LearningWorldMapScreen()));
     await tester.pumpAndSettle();
 
-    final level = find.text('ศูนย์ความรู้ · ระดับ B2');
-    await tester.scrollUntilVisible(level, 180);
-    await tester.tap(level);
+    final level = find.byKey(const ValueKey('world-map-stage:B2'));
+    await _tapMap(tester, level);
     await tester.pumpAndSettle();
 
     final tabs = tester.widget<TabBar>(find.byType(TabBar));
@@ -51,36 +50,42 @@ void main() {
     expect(find.text('ระดับ B2'), findsOneWidget);
   });
 
-  testWidgets(
-    '320dp map initially exposes three full stage faces before opening activities',
-    (tester) async {
-      tester.view
-        ..physicalSize = const Size(320, 640)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        const MaterialApp(home: LearningWorldMapScreen()),
+  testWidgets('320dp map initially exposes the trail and reward chest', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: LearningWorldMapScreen(),
+          bottomNavigationBar: SizedBox(height: 90),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final viewport = tester.getRect(find.byType(ListView));
+    for (final level in ['A1', 'A2', 'B1', 'chest']) {
+      final face = tester.getRect(
+        find.byKey(ValueKey('world-map-face:$level')),
       );
-      await tester.pumpAndSettle();
-      final viewport = tester.getRect(find.byType(ListView));
-      for (final level in ['A1', 'A2', 'B1']) {
-        final face = tester.getRect(
-          find.byKey(ValueKey('world-map-face:$level')),
-        );
-        expect(
-          viewport.intersect(face),
-          face,
-          reason: 'Full $level face above fold',
-        );
-      }
-      expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsNothing);
-      await _tapMap(tester, find.text('กิจกรรมถัดไป'));
-      await tester.pumpAndSettle();
-      expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+      expect(
+        viewport.intersect(face),
+        face,
+        reason: 'Full $level face above fold',
+      );
+    }
+    expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsNothing);
+    await _tapMap(tester, find.text('กิจกรรมถัดไป'));
+    await tester.pumpAndSettle();
+    expect(find.text('เลือกคำตัวอย่างทุกระดับ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('roadmap does not invent locked progress and supports dark 2x', (
     tester,

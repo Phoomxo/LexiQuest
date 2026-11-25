@@ -803,7 +803,9 @@ class _AiTutorScreenState extends State<AiTutorScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
@@ -848,6 +850,16 @@ class _AiTutorScreenState extends State<AiTutorScreen>
   Widget _buildConversation(BuildContext context, {bool scrollable = true}) {
     final content = Column(
       children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Card(
+            child: ListTile(
+              leading: Icon(Icons.auto_awesome, color: M3Theme.primary),
+              title: Text('Astra Socratic Tutor'),
+              subtitle: Text('ใช้คำถามชี้นำเพื่อฝึกคิดทีละขั้น'),
+            ),
+          ),
+        ),
         if (_wordTarget != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

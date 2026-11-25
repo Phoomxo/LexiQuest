@@ -53,6 +53,7 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
   String? _saveError;
   String? _finishError;
   LearningSessionSummary? _summary;
+  int? _lastResponseMs;
   final List<String> _log = <String>[];
 
   @override
@@ -97,6 +98,7 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
       _pendingAnswer = null;
       _submittedText = null;
       _summary = null;
+      _lastResponseMs = null;
       _log.clear();
     });
   }
@@ -220,6 +222,7 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
         _pendingAnswer = null;
         _submittedText = null;
         _saveError = null;
+        _lastResponseMs = responseMs;
         if (turn.playerHitGhost) {
           _ghostHp = (_ghostHp - turn.damageDealt).clamp(
             0,
@@ -351,7 +354,12 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
         widget.featureRegistry ??
         AppDependenciesScope.maybeOf(context)?.fieldFeatures;
     return Scaffold(
-      appBar: AppBar(title: const Text('ดวลกับสถิติเดิม')),
+      appBar: AppBar(
+        toolbarHeight: MediaQuery.sizeOf(context).height < 420
+            ? kToolbarHeight
+            : M3Theme.appBarToolbarHeight(context),
+        title: M3Theme.appBarTitle(context, 'ดวลกับสถิติเดิม'),
+      ),
       body: AdaptiveContentPane(
         child: _invalid
             ? _exitMessage(
@@ -387,9 +395,26 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
                   final question = _finished
                       ? null
                       : data.session.questions[_index];
+                  final rounds = data.session.questions.length;
+                  final round = (_index + 1).clamp(1, rounds);
+                  final response = _lastResponseMs;
+                  final average = data.progress.averageResponseTimeMs?.round();
+                  final difference = response == null || average == null
+                      ? null
+                      : response - average;
                   return ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Chip(
+                          label: Text('รอบ $round จาก $rounds'),
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primaryContainer,
+                          side: BorderSide.none,
+                        ),
+                      ),
                       _DuelPanel(
                         key: const ValueKey('ghost-live-panel'),
                         accent: M3Theme.primary,
@@ -403,9 +428,6 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
                               key: const ValueKey<String>('ghost-prompt'),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
-                          Text(
-                            'รอบ ${(_index + 1).clamp(1, data.session.questions.length)} จาก ${data.session.questions.length}',
-                          ),
                         ],
                       ),
                       Center(
@@ -456,6 +478,22 @@ class _GhostShadowDuelScreenState extends State<GhostShadowDuelScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
+                      if (difference != null)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(switch (difference) {
+                                < 0 =>
+                                  'คำตอบล่าสุดเร็วกว่าค่าเฉลี่ยเดิม ${-difference} ms',
+                                > 0 =>
+                                  'คำตอบล่าสุดช้ากว่าค่าเฉลี่ยเดิม $difference ms',
+                                _ => 'เวลาคำตอบล่าสุดเท่าค่าเฉลี่ยเดิม · 0 ms',
+                              }),
+                            ),
+                          ),
+                        ),
                       Text('พลังผู้เรียน $_playerHp · พลังสถิติเดิม $_ghostHp'),
                       const SizedBox(height: 12),
                       if (question != null) ...[

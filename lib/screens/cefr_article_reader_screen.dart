@@ -70,7 +70,9 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
   }
 
   VoiceUseCases? _localVoice;
+  final _lookupAnchor = GlobalKey();
   String? _selected;
+  int? _selectedLine;
   bool _speaking = false;
   bool _voiceFailed = false;
 
@@ -108,19 +110,47 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
     return !failed;
   }
 
-  void _tapWord(String word, String line) {
+  void _tapWord(String word, String line, int lineIndex) {
     if (widget.showStationExercise && word.toLowerCase() == 'platform') {
-      _openPlatform(line);
+      _openPlatform(line, lineIndex);
       return;
     }
     if (_speaking) return;
-    setState(() => _selected = word);
+    setState(() {
+      _selected = word;
+      _selectedLine = lineIndex;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final anchor = _lookupAnchor.currentContext;
+      if (anchor == null ||
+          _selected != word ||
+          _selectedLine != lineIndex ||
+          ModalRoute.isCurrentOf(anchor) != true) {
+        return;
+      }
+      unawaited(
+        Scrollable.ensureVisible(
+          anchor,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: MediaQuery.disableAnimationsOf(anchor)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+        ),
+      );
+    });
     unawaited(_speak(word));
   }
 
-  void _openPlatform([String line = 'They meet on the platform.']) {
+  void _openPlatform([
+    String line = 'They meet on the platform.',
+    int? lineIndex,
+  ]) {
     if (_speaking || ModalRoute.of(context)?.isCurrent != true) return;
-    setState(() => _selected = 'platform');
+    final index = lineIndex ?? widget.content.split('\n').lastIndexOf(line);
+    setState(() {
+      _selected = 'platform';
+      _selectedLine = index < 0 ? null : index;
+    });
     unawaited(
       AppNavigator.pushPage<void>(
         context,
@@ -167,8 +197,11 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final theme = Theme.of(context);
+    final lines = widget.content.split('\n');
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
@@ -179,22 +212,35 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: theme.textTheme.headlineSmall,
-                    ),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          widget.title,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      Chip(
+                        label: Text(widget.cefrLevel),
+                        backgroundColor: theme.colorScheme.primaryContainer,
+                      ),
+                    ],
                   ),
-                  Chip(label: Text(widget.cefrLevel)),
-                ],
+                ),
               ),
               const SizedBox(height: 12),
               Text(
                 widget.showStationExercise
                     ? 'แตะคำเพื่อฟัง หรือเปิดความหมายของ platform'
-                    : 'แตะคำเพื่อฟังเสียงอ่าน',
+                    : 'แตะคำเพื่อฟังและดูข้อมูลจากคลังคำศัพท์',
               ),
               Card(
                 margin: const EdgeInsets.symmetric(vertical: 12),
@@ -203,10 +249,10 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final line in widget.content.split('\n'))
+                      for (final (index, line) in lines.indexed)
                         if (line.trim().isEmpty)
                           const SizedBox(height: 14)
-                        else
+                        else ...[
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Wrap(
@@ -214,32 +260,24 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
                               runSpacing: 4,
                               children: [
                                 for (final token in line.split(RegExp(r'\s+')))
-                                  if (token.isNotEmpty) _wordTile(token, line),
+                                  if (token.isNotEmpty)
+                                    _wordTile(token, line, index),
                               ],
                             ),
                           ),
+                          if (_selectedLine == index && _selected != null)
+                            Padding(
+                              key: _lookupAnchor,
+                              padding: const EdgeInsets.only(top: 8),
+                              child: _lookup(_selected!),
+                            ),
+                        ],
                     ],
                   ),
                 ),
               ),
-              if (_selected case final word?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: switch ((_scope?.vocabulary, _ownerId)) {
-                    (final vocabulary?, final owner?)
-                        when _scope!.fieldFeatures.isVisible(
-                              FieldFeature.vocabulary,
-                            ) &&
-                            _scope!.features.isVisible(Feature.vocabulary) =>
-                      VocabularyLookupCard(
-                        key: ValueKey((owner, word, vocabulary)),
-                        vocabulary: vocabulary,
-                        owner: owner,
-                        word: word,
-                      ),
-                    _ => Text('คำที่เลือก $word'),
-                  },
-                ),
+              if (_selectedLine == null && _selected != null)
+                _lookup(_selected!),
               if (_voiceFailed)
                 Semantics(
                   liveRegion: true,
@@ -290,11 +328,36 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
   String get _documentId =>
       'cefr:${sha256.convert(utf8.encode(jsonEncode([widget.cefrLevel, widget.title, widget.content])))}';
 
-  Widget _wordTile(String token, String line) {
-    final word = token.replaceAll(RegExp(r'[^a-zA-Z]'), '');
-    final selected = word == _selected;
+  Widget _lookup(String word) => switch ((_scope?.vocabulary, _ownerId)) {
+    (final vocabulary?, final owner?)
+        when _scope!.fieldFeatures.isVisible(FieldFeature.vocabulary) &&
+            _scope!.features.isVisible(Feature.vocabulary) =>
+      VocabularyLookupCard(
+        key: ValueKey((owner, word, vocabulary)),
+        vocabulary: vocabulary,
+        owner: owner,
+        word: word,
+        onSpeak: _speaking ? null : () => unawaited(_speak(word)),
+      ),
+    _ => Card(
+      child: ListTile(
+        title: Text('คำที่เลือก $word'),
+        trailing: IconButton(
+          onPressed: _speaking ? null : () => unawaited(_speak(word)),
+          tooltip: 'ฟังเสียงอ่าน',
+          icon: const Icon(Icons.volume_up_outlined),
+        ),
+      ),
+    ),
+  };
+
+  Widget _wordTile(String token, String line, int index) {
+    final word = token.replaceAll(RegExp(r"^[^a-zA-Z]+|[^a-zA-Z]+$"), '');
+    final selected = word == _selected && index == _selectedLine;
     return TextButton(
-      onPressed: word.isEmpty || _speaking ? null : () => _tapWord(word, line),
+      onPressed: word.isEmpty || _speaking
+          ? null
+          : () => _tapWord(word, line, index),
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

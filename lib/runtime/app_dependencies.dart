@@ -56,6 +56,7 @@ final class AppDependencies {
   AppDependencies({
     required this.runtimeStatus,
     required this.config,
+    this.cloudSyncEnabled = cloudSyncEnabledForBuild,
     required this.guestSessionService,
     this.buildInfo = const AppBuildInfo.fromEnvironment(),
     this.fieldFeatures = const BuildFieldFeatureRegistry.fieldDefaults(),
@@ -100,6 +101,7 @@ final class AppDependencies {
 
   final AppRuntimeStatus runtimeStatus;
   final AppConfig? config;
+  final bool cloudSyncEnabled;
   final GuestSessionService guestSessionService;
   final AppBuildInfo buildInfo;
   final FieldFeatureRegistry fieldFeatures;

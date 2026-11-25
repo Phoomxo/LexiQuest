@@ -7,8 +7,14 @@ void main() {
     // Build LoginScreen and trigger a frame.
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
 
-    // Verify the Login title appears
-    expect(find.textContaining('เข้าสู่ระบบ'), findsWidgets);
+    expect(find.text('LexiQuest'), findsOneWidget);
+    expect(find.byKey(const ValueKey('guest-mode-button')), findsOneWidget);
+    final emailSection = find.byKey(const ValueKey('email-sign-in-section'));
+    await tester.scrollUntilVisible(emailSection, 140);
+    await Scrollable.ensureVisible(tester.element(emailSection), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('เข้าสู่ระบบด้วยอีเมล').hitTestable());
+    await tester.pumpAndSettle();
 
     // Verify Email and Password TextFields are present (Thai-only labels since localization update)
     expect(find.widgetWithText(TextField, 'อีเมล'), findsOneWidget);

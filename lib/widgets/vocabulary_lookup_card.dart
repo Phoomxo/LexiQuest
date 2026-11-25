@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../config/m3_theme.dart';
 import '../features/vocabulary/application/vocabulary_use_cases.dart';
 import '../features/vocabulary/domain/vocabulary_word.dart';
+import '../services/object_vocabulary_database.dart';
 
 class VocabularyLookupCard extends StatefulWidget {
   const VocabularyLookupCard({
@@ -9,10 +11,12 @@ class VocabularyLookupCard extends StatefulWidget {
     required this.vocabulary,
     required this.owner,
     required this.word,
+    this.onSpeak,
   });
   final VocabularyUseCases vocabulary;
   final String owner;
   final String word;
+  final VoidCallback? onSpeak;
   @override
   State<VocabularyLookupCard> createState() => _VocabularyLookupCardState();
 }
@@ -57,6 +61,10 @@ class _VocabularyLookupCardState extends State<VocabularyLookupCard> {
       return Card(
         margin: EdgeInsets.zero,
         color: const Color(0xFFF0FAF6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFBDDDD1)),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -71,10 +79,19 @@ class _VocabularyLookupCardState extends State<VocabularyLookupCard> {
                 const Text('ยังไม่มีคำนี้ในคลังของคุณ'),
               for (final match in matches) ...[
                 Text('${match.partOfSpeech} · ${match.meaning}'),
-                TextButton.icon(
+                if (const ObjectVocabularyDatabase().lookupBySpellingAndMeaning(
+                      match.spelling,
+                      match.meaning,
+                    )
+                    case final entry? when entry.phonetic.isNotEmpty)
+                  Text(entry.phonetic),
+                FilledButton.tonalIcon(
                   onPressed: _saving || match.isBookmarked
                       ? null
                       : () => _bookmark(match),
+                  style: FilledButton.styleFrom(
+                    foregroundColor: M3Theme.mastery,
+                  ),
                   icon: Icon(
                     match.isBookmarked
                         ? Icons.bookmark
@@ -87,6 +104,12 @@ class _VocabularyLookupCardState extends State<VocabularyLookupCard> {
                   ),
                 ),
               ],
+              if (widget.onSpeak != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onSpeak,
+                  icon: const Icon(Icons.volume_up_outlined),
+                  label: const Text('ฟังเสียงอ่าน'),
+                ),
               if (_failed) const Text('ยังบันทึกคำไม่ได้ ลองอีกครั้ง'),
             ],
           ),

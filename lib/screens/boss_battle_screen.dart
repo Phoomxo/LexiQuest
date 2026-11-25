@@ -302,6 +302,22 @@ class _BossBattleScreenState extends State<BossBattleScreen> {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Chip(
+                    label: Text(
+                      'Stage ${(count + 1).clamp(1, total)}/$total',
+                      semanticsLabel:
+                          'ด่านที่ ${(count + 1).clamp(1, total)} จาก $total',
+                    ),
+                    labelStyle: const TextStyle(
+                      color: M3Theme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    backgroundColor: theme.colorScheme.errorContainer,
+                    side: BorderSide.none,
+                  ),
+                ),
                 Card(
                   color: const Color(0xFF1E1B4B),
                   child: Padding(

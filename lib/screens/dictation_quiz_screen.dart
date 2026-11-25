@@ -263,7 +263,11 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
+    final answering =
+        _step == _Step.write || (_step == _Step.listen && widget.autoPlay);
     final title = switch (_step) {
       _Step.listen => 'ฟังแล้วเขียน',
       _Step.hint => 'เขียนจากคำใบ้',
@@ -280,33 +284,53 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
       body: AdaptiveContentPane(
         maxWidth: AdaptiveContentPane.formMaxWidth,
         child: SafeArea(
-          child: ListView(
-            key: ValueKey(_step),
-            padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.categoryName case final name?) ...[
-                Text('$name · 1 คำ'),
-                const SizedBox(height: 12),
-              ],
-              ..._stepContent(context),
-              if (_lastPractice != null)
-                FutureBuilder<ArcadeResult?>(
-                  future: _lastPractice,
-                  builder: (context, snapshot) {
-                    final previous = snapshot.data;
-                    if (previous == null) return const SizedBox.shrink();
-                    return Text(
-                      previous.game == ArcadeGame.dictationWithHelp
-                          ? 'รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'
-                          : 'รอบล่าสุดของคำนี้ · ฝึกจบโดยไม่ใช้ตัวช่วย',
-                    );
-                  },
+              Expanded(
+                child: ListView(
+                  key: ValueKey(_step),
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.headphones_outlined),
+                        title: const Text('ฟังเสียงแล้วสะกดคำศัพท์'),
+                        subtitle: Text(widget.categoryName ?? 'Dictation'),
+                        trailing: const Text('1/1'),
+                      ),
+                    ),
+                    ..._stepContent(context),
+                    if (_lastPractice != null)
+                      FutureBuilder<ArcadeResult?>(
+                        future: _lastPractice,
+                        builder: (context, snapshot) {
+                          final previous = snapshot.data;
+                          if (previous == null) return const SizedBox.shrink();
+                          return Text(
+                            previous.game == ArcadeGame.dictationWithHelp
+                                ? 'รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'
+                                : 'รอบล่าสุดของคำนี้ · ฝึกจบโดยไม่ใช้ตัวช่วย',
+                          );
+                        },
+                      ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed:
+                          widget.onReturn ?? () => Navigator.maybePop(context),
+                      child: Text(widget.returnLabel),
+                    ),
+                  ],
                 ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: widget.onReturn ?? () => Navigator.maybePop(context),
-                child: Text(widget.returnLabel),
               ),
+              if (answering)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: FilledButton(
+                    onPressed: _saving ? null : _checkFromForm,
+                    child: Text(_saving ? 'กำลังบันทึก' : 'ตรวจคำตอบ'),
+                  ),
+                ),
             ],
           ),
         ),
@@ -322,31 +346,29 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
           const Text('ลองฟัง แล้วพิมพ์คำที่ได้ยิน'),
           const SizedBox(height: 12),
           ..._audioButtons(),
-          FilledButton(
-            onPressed: _write,
-            child: const Text('ลองเขียนคำที่ได้ยิน'),
-          ),
-          TextButton(onPressed: _openHint, child: const Text('เปิดคำใบ้แทน')),
+          _wordClue(),
           if (widget.autoPlay) ..._answerForm(),
+          if (!widget.autoPlay)
+            FilledButton(
+              onPressed: _write,
+              child: const Text('ลองเขียนคำที่ได้ยิน'),
+            ),
+          TextButton(onPressed: _openHint, child: const Text('เปิดคำใบ้แทน')),
         ];
       case _Step.hint:
         return [
           const Text('ฝึกต่อโดยไม่เปิดเสียง'),
           const SizedBox(height: 12),
-          if (widget.meaning case final meaning?) Text(meaning, style: heading),
-          if (widget.partOfSpeech case final part?) Text(part),
-          if (_target.characters.length > 1)
-            Text('ขึ้นต้นด้วย ${_target.characters.take(_station ? 2 : 1)}'),
-          if (_station) ...[
-            const SizedBox(height: 12),
-            const Text('Meet me at the ____.'),
-          ],
+          _wordClue(),
+          _hintCard(),
           const SizedBox(height: 12),
           FilledButton(onPressed: _write, child: const Text('ลองเขียนคำ')),
         ];
       case _Step.write:
         return [
           if (!_useHint) ..._audioButtons(),
+          _wordClue(),
+          if (_useHint) _hintCard(),
           ..._answerForm(),
           if (!_useHint)
             TextButton(onPressed: _openHint, child: const Text('เปิดคำใบ้แทน')),
@@ -384,20 +406,48 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   }
 
   List<Widget> _audioButtons() => [
-    FilledButton.tonalIcon(
-      onPressed: _speed == null ? () => _play(1) : null,
-      icon: const Icon(Icons.volume_up_rounded, size: 26),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
-        backgroundColor: const Color(0xFFEEF2FF),
-        foregroundColor: M3Theme.primary,
+    Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const ExcludeSemantics(
+                  child: Icon(
+                    Icons.graphic_eq,
+                    color: M3Theme.mastery,
+                    size: 36,
+                  ),
+                ),
+                const Spacer(),
+                Text(_requestedSpeed == .75 ? '0.75x' : 'ปกติ'),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _speed == null ? () => _play(1) : null,
+                  icon: const Icon(Icons.volume_up_rounded, size: 24),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFEEF2FF),
+                    foregroundColor: M3Theme.primary,
+                  ),
+                  label: const Text('ฟังด้วยความเร็วปกติ'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _speed == null ? () => _play(.75) : null,
+                  icon: const Icon(Icons.slow_motion_video),
+                  label: const Text('ฟังช้าลง'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-      label: const Text('ฟังด้วยความเร็วปกติ'),
-    ),
-    OutlinedButton.icon(
-      onPressed: _speed == null ? () => _play(.75) : null,
-      icon: const Icon(Icons.slow_motion_video),
-      label: const Text('ฟังช้าลง'),
     ),
     if (_speed case final speed?)
       Semantics(
@@ -411,6 +461,46 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
     else if (_speed == null && _requestedSpeed != null)
       Text(_requestedSpeed == .75 ? 'ความเร็ว 0.75 เท่า' : 'ความเร็วปกติ'),
   ];
+
+  Widget _wordClue() => Card(
+    color: M3Theme.porcelainTheme.colorScheme.surfaceContainerLow,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.meaning case final meaning?) ...[
+            const Text('ความหมายภาษาไทย'),
+            Text(meaning, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+          Text(
+            [
+              if (widget.partOfSpeech case final part? when part.isNotEmpty)
+                part,
+              '${_target.characters.length} ตัวอักษร',
+            ].join(' · '),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _hintCard() => Card(
+    color: M3Theme.porcelainTheme.colorScheme.tertiaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'คำใบ้ · ขึ้นต้นด้วย ${_target.characters.take(_station ? 2 : 1)}',
+            style: const TextStyle(color: M3Theme.momentumInk),
+          ),
+          if (_station) const Text('Meet me at the ____.'),
+        ],
+      ),
+    ),
+  );
 
   List<Widget> _answerForm() => [
     SpellingTileField(
@@ -433,10 +523,6 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
       ),
     if (_saveFailed)
       const Text('บันทึกรอบฝึกไม่ได้ กดตรวจคำตอบเพื่อลองอีกครั้ง'),
-    FilledButton(
-      onPressed: _saving ? null : _checkFromForm,
-      child: Text(_saving ? 'กำลังบันทึก' : 'ตรวจคำตอบ'),
-    ),
   ];
 
   void _checkFromForm() {

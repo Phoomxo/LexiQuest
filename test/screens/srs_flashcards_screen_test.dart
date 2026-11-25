@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ import 'package:vocab_learning_app/runtime/field_feature_registry.dart';
 import 'package:vocab_learning_app/runtime/registries/feature_registry.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
 import 'package:vocab_learning_app/screens/srs_flashcards_screen.dart';
+import 'package:vocab_learning_app/screens/due_matching_screen.dart';
 import 'package:vocab_learning_app/screens/score_screen.dart';
 import 'package:vocab_learning_app/voice/voice_models.dart';
 import 'package:vocab_learning_app/features/voice/application/voice_use_cases.dart';
@@ -250,12 +252,90 @@ class FakeVoiceProvider implements VoiceProvider {
 }
 
 void main() {
+  testWidgets('matching records a miss and a retry at 320 × 640 and 2x', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase(NativeDatabase.memory());
+    final owners = DriftLocalOwnerRepository(
+      db,
+      generateId: () => 'synthetic-matching',
+      nowUtc: () => DateTime.utc(2026),
+    );
+    var id = 0;
+    final learning = LearningUseCases(
+      owners: owners,
+      repository: DriftLearningRepository(db),
+      generateId: () => 'matching-${++id}',
+      nowUtc: () => DateTime.utc(2026),
+      buildInfo: const AppBuildInfo(version: 'synthetic', buildId: 'matching'),
+    );
+    try {
+      await tester.runAsync(
+        () => _seedDueWords(db, owners, ['apple', 'banana', 'orange', 'melon']),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: DueMatchingScreen(learning: learning),
+        ),
+      );
+      final apple = find.byKey(const ValueKey('match:word:apple'));
+      final banana = find.byKey(const ValueKey('match:meaning:banana'));
+      final answer = find.byKey(const ValueKey('match:meaning:apple'));
+      Future<void> tapCard(Finder card) async {
+        await Scrollable.ensureVisible(tester.element(card), alignment: .5);
+        await tester.pump();
+        expect(tester.widget<OutlinedButton>(card).onPressed, isNotNull);
+        await tester.tap(card.hitTestable());
+        await tester.pump();
+      }
+
+      await _pumpUntil(tester, apple);
+      expect(find.text('0/4'), findsOneWidget);
+      await tapCard(apple);
+      await tapCard(banana);
+      final miss = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.value == 'จับคู่ผิด',
+      );
+      await _pumpUntil(tester, find.ancestor(of: apple, matching: miss));
+      expect(find.ancestor(of: apple, matching: miss), findsOneWidget);
+
+      await tapCard(apple);
+      await tapCard(answer);
+      await _pumpUntil(tester, find.text('apple ✓'));
+      expect(tester.takeException(), isNull);
+      final attempts = (await tester.runAsync(
+        () =>
+            (db.select(db.answerAttempts)..orderBy([
+                  (row) => OrderingTerm(expression: row.attemptNumber),
+                ]))
+                .get(),
+      ))!;
+      expect(attempts.map((row) => row.isCorrect), [false, true]);
+      expect(attempts.map((row) => row.wordId), ['apple', 'apple']);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(db.close);
+    }
+  });
+
   for (final scale in [1.0, 2.0]) {
     testWidgets(
       '320dp flashcard ratings are accessible and persist Hard at text scale $scale',
       (tester) async {
         tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(320, 568);
+        tester.view.physicalSize = const Size(320, 640);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         await _withF33(tester, (fixture) async {
@@ -272,22 +352,18 @@ void main() {
             expect(rect.width, greaterThanOrEqualTo(48));
             expect(rect.height, greaterThanOrEqualTo(48));
             expect(rect.left, greaterThanOrEqualTo(0));
-            if (scale == 1) expect(rect.right, lessThanOrEqualTo(320));
+            expect(rect.right, lessThanOrEqualTo(320));
           }
-          if (scale == 1) {
-            expect(rects.map((rect) => rect.top).toSet(), hasLength(1));
-            for (final button in buttons) {
-              expect(button.hitTestable(), findsOneWidget);
-            }
-          } else {
-            await tester.ensureVisible(buttons.last);
-            await tester.pumpAndSettle();
-            expect(buttons.last.hitTestable(), findsOneWidget);
-            expect(rects.last.center.dy, rects.first.center.dy);
+          expect(rects.map((rect) => rect.top).toSet(), hasLength(1));
+          await tester.ensureVisible(buttons.last);
+          await tester.pumpAndSettle();
+          for (final button in buttons) {
+            expect(button.hitTestable(), findsOneWidget);
           }
           await tester.ensureVisible(buttons[1]);
           await tester.tap(buttons[1]);
           await _pumpUntil(tester, find.text('บันทึกแล้ว'));
+          expect(find.textContaining('รอบถัดไปใน 1.2 วัน'), findsOneWidget);
           expect(tester.takeException(), isNull);
           final attempt = (await tester.runAsync(
             () => fixture.db.select(fixture.db.answerAttempts).getSingle(),
@@ -1445,7 +1521,7 @@ void main() {
         'Hard',
         'Good',
         'Easy',
-        '< 10 นาที',
+        '5 นาที',
         '1.2 วัน',
         '4.5 วัน',
         '12 วัน',

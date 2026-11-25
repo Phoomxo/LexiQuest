@@ -44,6 +44,21 @@ class ObjectVocabularyDatabase {
     return null;
   }
 
+  /// Looks up authored details for an exact spelling and Thai meaning.
+  ScannedVocabulary? lookupBySpellingAndMeaning(
+    String spelling,
+    String meaning,
+  ) {
+    final normalizedSpelling = spelling.trim().toLowerCase();
+    return _entries
+        .where(
+          (entry) =>
+              entry.englishWord.toLowerCase() == normalizedSpelling &&
+              entry.thaiTranslation == meaning.trim(),
+        )
+        .firstOrNull;
+  }
+
   /// Get all entries in a specific category.
   List<ScannedVocabulary> getByCategory(String category) {
     return _entries

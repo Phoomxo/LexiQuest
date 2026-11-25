@@ -28,9 +28,20 @@ void main() {
     'CefrArticleReaderScreen renders words and handles word tap speech',
     (WidgetTester tester) async {
       final fakeVoice = FakeVoiceProvider();
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
           home: CefrArticleReaderScreen(
             title: 'Learning Languages',
             content: 'Practice brings great opportunity for everyone',
@@ -42,13 +53,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Learning Languages'), findsOneWidget);
-      expect(find.text('Practice'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Practice'), 150);
 
       await tester.tap(find.text('Practice'));
       await tester.pumpAndSettle();
 
       expect(fakeVoice.requests.length, 1);
       expect(fakeVoice.requests.first.text, 'Practice');
+      expect(find.text('คำที่เลือก Practice'), findsOneWidget);
+      final replay = find.widgetWithIcon(IconButton, Icons.volume_up_outlined);
+      await tester.scrollUntilVisible(replay, 150);
+      await Scrollable.ensureVisible(tester.element(replay), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(replay.hitTestable());
+      await tester.pumpAndSettle();
+      expect(fakeVoice.requests.map((request) => request.text), [
+        'Practice',
+        'Practice',
+      ]);
+      expect(tester.takeException(), isNull);
     },
   );
 }

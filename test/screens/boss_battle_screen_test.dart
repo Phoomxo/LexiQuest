@@ -18,6 +18,7 @@ void main() {
     expect(first.top, last.top);
     expect(first.right, lessThan(last.left));
     await tester.enterText(find.byType(TextField), 'ephemeral');
+    await tester.ensureVisible(find.text('ส่งคำตอบ'));
     await tester.tap(find.text('ส่งคำตอบ'));
     await tester.pumpAndSettle();
     expect(find.text('พลังคู่ต่อสู้ 65'), findsOneWidget);
@@ -35,6 +36,7 @@ void main() {
     expect(find.text('คำที่ 1 จาก 3'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'ephemral');
+    await tester.ensureVisible(find.text('ส่งคำตอบ'));
     await tester.tap(find.text('ส่งคำตอบ'));
     await tester.pumpAndSettle();
     expect(find.text('หลังตัว m ยังมีตัว e'), findsOneWidget);
@@ -47,6 +49,7 @@ void main() {
       'ephemral',
     );
     await tester.enterText(find.byType(TextField), ' Ephemeral ');
+    await tester.ensureVisible(find.text('ส่งคำตอบ'));
     await tester.tap(find.text('ส่งคำตอบ'));
     await tester.pumpAndSettle();
 

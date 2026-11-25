@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../config/m3_theme.dart';
 import '../features/device_model/application/model_benchmark.dart';
 import '../features/device_model/domain/model_lifecycle.dart';
+import '../features/device_model/domain/model_manifest.dart';
 import '../features/media_practice/application/object_scanner_use_cases.dart';
 import '../features/media_practice/domain/media_practice_contracts.dart';
 import '../features/vocabulary/domain/vocabulary_failure.dart';
@@ -509,7 +510,9 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final scanner = _scanner;
     final result = _result;
     final vocabulary = result?.vocabulary;
@@ -554,11 +557,31 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
             color: Colors.white,
             fontWeight: FontWeight.w700,
           ),
-          title: const Text(
-            'สแกนวัตถุ',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
+          title: Column(
+            children: [
+              const Text(
+                'LiteRT AI Scanner',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, height: 1.12),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF085951),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    '${ModelManifest.fieldImageClassifier.outputShape.last} คลาส',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         body: SafeArea(
@@ -987,39 +1010,28 @@ final class _ScanResultDetails extends StatelessWidget {
       children: [
         Text('คำศัพท์จากภาพ', style: theme.textTheme.labelMedium),
         const SizedBox(height: 4),
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    vocabulary?.englishWord ?? displayedClassification.label,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (vocabulary != null &&
-                      vocabulary.phonetic.trim().isNotEmpty)
-                    Text(
-                      vocabulary.phonetic,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                ],
+            Text(
+              vocabulary?.englishWord ?? displayedClassification.label,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
             ),
-            if (vocabulary != null) ...[
-              const SizedBox(width: 8),
+            if (vocabulary != null && vocabulary.phonetic.trim().isNotEmpty)
+              Text(vocabulary.phonetic, style: theme.textTheme.bodyMedium),
+            if (vocabulary != null)
+              Text(
+                'CEFR ${vocabulary.cefrLevel} · ${vocabulary.category}',
+                style: theme.textTheme.labelMedium,
+              ),
+            if (vocabulary != null)
               OutlinedButton.icon(
                 onPressed: onSpeak,
                 icon: const Icon(Icons.volume_up_outlined),
                 label: const Text('ฟังเสียง'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
               ),
-            ],
           ],
         ),
         const SizedBox(height: 8),

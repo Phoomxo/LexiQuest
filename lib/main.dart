@@ -27,10 +27,7 @@ Future<void> main() async {
     final scheduler = WorkmanagerSyncScheduler(
       client: const PluginWorkmanagerClient(),
       isAndroid: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-      cloudSyncEnabled: const bool.fromEnvironment(
-        'LEXIQUEST_CLOUD_SYNC_ENABLED',
-        defaultValue: true,
-      ),
+      cloudSyncEnabled: dependencies.cloudSyncEnabled,
     );
     unawaited(
       scheduleBackgroundSyncSafely(scheduler: scheduler, owners: owners),

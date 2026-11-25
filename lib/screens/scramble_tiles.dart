@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/m3_theme.dart';
 import '../features/learning/domain/learning_models.dart';
 
 class ScrambleTiles extends StatelessWidget {
@@ -59,14 +60,7 @@ class ScrambleTiles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(16),
-          ),
+        ScrambleRack(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -136,6 +130,11 @@ class ScrambleTiles extends StatelessWidget {
             ],
           ),
         ],
+        if (isSentence)
+          SentenceStructureHint(
+            sentence: question.correctAnswer,
+            targetWord: question.word,
+          ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -143,6 +142,7 @@ class ScrambleTiles extends StatelessWidget {
           children: [
             FilledButton(
               onPressed: complete && canEdit ? onCheck : null,
+              style: FilledButton.styleFrom(backgroundColor: M3Theme.primary),
               child: const Text('ตรวจคำตอบ'),
             ),
             TextButton(
@@ -152,6 +152,99 @@ class ScrambleTiles extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class ScrambleRack extends StatelessWidget {
+  const ScrambleRack({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: CustomPaint(
+      foregroundPainter: const _RackOutline(),
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(padding: const EdgeInsets.all(12), child: child),
+      ),
+    ),
+  );
+}
+
+class _RackOutline extends CustomPainter {
+  const _RackOutline();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(16),
+        ),
+      );
+    final paint = Paint()
+      ..color = M3Theme.muted.withValues(alpha: .55)
+      ..strokeWidth = 1.3
+      ..style = PaintingStyle.stroke;
+    for (final metric in outline.computeMetrics()) {
+      for (var start = 0.0; start < metric.length; start += 10) {
+        canvas.drawPath(
+          metric.extractPath(start, (start + 6).clamp(0, metric.length)),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RackOutline oldDelegate) => false;
+}
+
+class SentenceStructureHint extends StatelessWidget {
+  const SentenceStructureHint({
+    super.key,
+    required this.sentence,
+    this.targetWord,
+  });
+
+  final String sentence;
+  final QuizWord? targetWord;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = sentence.trim().split(RegExp(r'\s+'));
+    final lastMark = RegExp(r'[.?!]$').stringMatch(sentence.trim());
+    final target = targetWord;
+    final position = target == null
+        ? -1
+        : words.indexWhere(
+            (word) =>
+                word.replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase() ==
+                target.spelling.toLowerCase(),
+          );
+    final hint = [
+      'ประโยคนี้มี ${words.length} คำ',
+      if (position >= 0 && target!.partOfSpeech.isNotEmpty)
+        '${target.spelling} (${target.partOfSpeech}) อยู่ลำดับที่ ${position + 1}',
+      if (lastMark != null) 'สังเกตชิ้นคำที่ลงท้ายด้วย $lastMark',
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      color: Theme.of(context).colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          'คำใบ้โครงสร้างประโยค\n$hint',
+          style: const TextStyle(color: M3Theme.momentumInk),
+        ),
+      ),
     );
   }
 }

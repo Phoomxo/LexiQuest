@@ -214,6 +214,7 @@ class _CefrSelectionScreenState extends State<CefrSelectionScreen>
                                     (w) => {
                                       'word': w.word,
                                       'translation': w.meaning,
+                                      'partOfSpeech': w.partOfSpeech,
                                       'example': w.exampleSentence,
                                     },
                                   )

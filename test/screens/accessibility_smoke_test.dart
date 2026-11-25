@@ -11,7 +11,7 @@ void main() {
       const RegisterScreen(),
     ]) {
       testWidgets(
-        '${screen.runtimeType} supports 200% text in ${brightness.name} mode',
+        '${screen.runtimeType} supports 200% text with a ${brightness.name} host theme',
         (tester) async {
           tester.view.physicalSize = const Size(360, 800);
           tester.view.devicePixelRatio = 1;
@@ -39,7 +39,10 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.byType(Scrollable), findsWidgets);
           final context = tester.element(find.byType(Scaffold));
-          expect(Theme.of(context).brightness, brightness);
+          final expected = screen is LoginScreen
+              ? Brightness.light
+              : brightness;
+          expect(Theme.of(context).brightness, expected);
         },
       );
     }

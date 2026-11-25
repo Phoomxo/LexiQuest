@@ -137,7 +137,6 @@ void main() {
               () => _quizText('ตั้งค่าก่อนฝึก').evaluate().isNotEmpty,
             );
             expect(find.byType(BottomSheet), findsOneWidget);
-            await _tap(tester, '2 คำ');
             await _tap(tester, '3 คำ');
             expect(
               find.text('คำไม่พอสำหรับรอบนี้ เลือกได้สูงสุด 2 คำ'),
@@ -157,7 +156,6 @@ void main() {
               ),
               isEmpty,
             );
-            await _tap(tester, '3 คำ');
             await _tap(tester, '1 คำ');
             await _tap(tester, 'ฟังและอ่าน');
             await _tap(tester, 'ใช้เวลาเป็นแนวทาง');

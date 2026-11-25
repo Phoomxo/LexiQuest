@@ -409,7 +409,7 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
         toolbarHeight: M3Theme.appBarToolbarHeight(context),
         title: M3Theme.appBarTitle(
           context,
-          widget.sampleDeck ? 'เลือกคำตามระดับ' : 'แผนที่การเรียนรู้',
+          widget.sampleDeck ? 'เลือกคำตามระดับ' : 'แผนที่หลักสูตร CEFR',
         ),
         centerTitle: true,
         actions: [
@@ -426,7 +426,7 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
               final journey = data?.ownerEpoch == _ownerEpoch ? data : null;
               final cleared = _clearedStages(journey);
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                 children: [
                   if (widget.sampleDeck) ...[
                     for (final node in _nodes) _sampleLevelCard(context, node),
@@ -437,7 +437,18 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
                   ] else ...[
                     ExpansionTile(
                       key: const ValueKey('world-map-activities'),
-                      leading: const Icon(Icons.route_outlined),
+                      leading: cleared == null
+                          ? const Icon(Icons.map_outlined)
+                          : Chip(
+                              label: Text(
+                                _nodes[cleared.clamp(0, _nodes.length - 1)]
+                                    .level,
+                              ),
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primaryContainer,
+                              side: BorderSide.none,
+                            ),
                       title: const Text('กิจกรรมถัดไป'),
                       subtitle: cleared == null
                           ? null
@@ -669,7 +680,7 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
         : node.description;
     final (face, ink) = switch ((active, completed, locked || unverified)) {
       (true, _, _) => (colors.primary, colors.onPrimary),
-      (_, true, _) => (colors.secondary, colors.onSecondary),
+      (_, true, _) => (colors.primary, colors.onPrimary),
       (_, _, true) => (colors.surfaceContainerHighest, colors.onSurfaceVariant),
       _ => (colors.secondaryContainer, colors.onSecondaryContainer),
     };
@@ -682,11 +693,12 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
         key: ValueKey('world-map-stage:${node.level}'),
         faceKey: ValueKey('world-map-face:${node.level}'),
         alignment: _trailAlignments[routeIndex],
-        title: node.title,
+        title: '${node.level} ${node.title.split(' · ').first}',
         status: status,
         face: face,
         ink: ink,
         spotlight: active,
+        showStars: completed,
         showChevron: !locked && !unverified,
         onTap: unverified
             ? null
@@ -699,23 +711,27 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
             : active && journey != null
             ? () => _openAssessment(journey)
             : () => _openLevel(node),
-        marker: active
-            ? Text(
+        marker: SizedBox.square(
+          dimension: 44,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Text(
                 '${index + 1}',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: ink,
                   fontWeight: FontWeight.w800,
                 ),
-              )
-            : Icon(
-                locked
-                    ? Icons.lock
-                    : completed
-                    ? Icons.check
-                    : node.icon,
-                color: ink,
-                size: 24,
               ),
+              if (locked)
+                PositionedDirectional(
+                  top: 0,
+                  end: 0,
+                  child: Icon(Icons.lock_outline, size: 12, color: ink),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -799,10 +815,10 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
             ? _trailAlignments[routeIndex + 1]
             : null,
         incoming: routeIndex <= activePosition
-            ? colors.secondary
+            ? colors.primary
             : colors.outlineVariant,
         outgoing: routeIndex < activePosition
-            ? colors.secondary
+            ? colors.primary
             : colors.outlineVariant,
       ),
       child: Column(
@@ -886,9 +902,9 @@ class _LearningWorldMapScreenState extends State<LearningWorldMapScreen> {
   }
 }
 
-const _trailTop = 10.0;
-const _trailTargetSize = 64.0;
-const _trailDepth = 6.0;
+const _trailTop = 6.0;
+const _trailTargetSize = 48.0;
+const _trailDepth = 5.0;
 const _trailFaceRadius = (_trailTargetSize - _trailDepth) / 2;
 
 class _TrailTarget extends StatefulWidget {
@@ -904,6 +920,7 @@ class _TrailTarget extends StatefulWidget {
     required this.onTap,
     this.spotlight = false,
     this.showChevron = false,
+    this.showStars = false,
     this.chest = false,
     this.expanded,
   });
@@ -918,6 +935,7 @@ class _TrailTarget extends StatefulWidget {
   final VoidCallback? onTap;
   final bool spotlight;
   final bool showChevron;
+  final bool showStars;
   final bool chest;
   final bool? expanded;
 
@@ -950,7 +968,7 @@ class _TrailTargetState extends State<_TrailTarget> {
           borderRadius: BorderRadius.circular(20),
           onHighlightChanged: (value) => setState(() => _pressed = value),
           child: Padding(
-            padding: const EdgeInsets.only(top: _trailTop, bottom: 6),
+            padding: const EdgeInsets.only(top: _trailTop, bottom: 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -963,6 +981,7 @@ class _TrailTargetState extends State<_TrailTarget> {
                         : _trailTargetSize,
                     height: _trailTargetSize,
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         Positioned(
                           top: _trailDepth,
@@ -1004,11 +1023,36 @@ class _TrailTargetState extends State<_TrailTarget> {
                             child: Center(child: widget.marker),
                           ),
                         ),
+                        if (widget.showStars)
+                          const Positioned(
+                            top: -8,
+                            left: 0,
+                            right: 0,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.star,
+                                  size: 12,
+                                  color: M3Theme.momentum,
+                                ),
+                                Icon(
+                                  Icons.star,
+                                  size: 14,
+                                  color: M3Theme.momentum,
+                                ),
+                                Icon(
+                                  Icons.star,
+                                  size: 12,
+                                  color: M3Theme.momentum,
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Align(
@@ -1025,7 +1069,7 @@ class _TrailTargetState extends State<_TrailTarget> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
-                            vertical: 4,
+                            vertical: 1,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -1057,13 +1101,14 @@ class _TrailTargetState extends State<_TrailTarget> {
                                     ),
                                 ],
                               ),
-                              Text(
-                                widget.status,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: labelColor,
+                              if (widget.chest && widget.expanded == true)
+                                Text(
+                                  widget.status,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: labelColor,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),

@@ -23,6 +23,7 @@ import '../runtime/field_feature.dart';
 import '../runtime/field_feature_registry.dart';
 import '../runtime/registries/feature_registry.dart';
 import '../widgets/adaptive_content_pane.dart';
+import '../widgets/backend_status_card.dart';
 import 'export_center_screen.dart';
 import 'account_deletion_screen.dart';
 import 'appearance_settings_screen.dart';
@@ -1311,6 +1312,7 @@ class _SettingScreenState extends State<SettingScreen> {
               ),
             ),
             _deviceModelCard(),
+            const BackendStatusCard(),
             if (_busy)
               const Padding(
                 padding: EdgeInsets.all(16),

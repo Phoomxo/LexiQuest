@@ -106,10 +106,6 @@ const _productionSupabaseUrl = String.fromEnvironment(
 const _productionSupabasePublishableKey = String.fromEnvironment(
   'LEXIQUEST_SUPABASE_PUBLISHABLE_KEY',
 );
-const _productionCloudSyncEnabled = bool.fromEnvironment(
-  'LEXIQUEST_CLOUD_SYNC_ENABLED',
-  defaultValue: true,
-);
 const _productionAppCheckDebug = bool.fromEnvironment(
   'LEXIQUEST_APP_CHECK_DEBUG',
   defaultValue: !kReleaseMode,
@@ -204,7 +200,7 @@ final class AppBootstrap {
             ? GoogleSignInCredentialSource.production()
             : null,
       ),
-      cloudSyncEnabled: _productionCloudSyncEnabled,
+      cloudSyncEnabled: cloudSyncEnabledForBuild,
       readGeminiSession: () =>
           _geminiAuthSession(FirebaseAuth.instance.currentUser),
       watchGeminiSessions: () =>
@@ -595,6 +591,7 @@ final class AppBootstrap {
             : RuntimeAvailability.ready,
       ),
       config: config,
+      cloudSyncEnabled: cloudSyncEnabled,
       guestSessionService: exposedGuestSession,
       buildInfo: const AppBuildInfo.fromEnvironment(),
       features: features,

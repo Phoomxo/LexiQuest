@@ -36,6 +36,33 @@ class FakeVoiceProvider implements VoiceProvider {
 }
 
 void main() {
+  testWidgets('check remains above the IME at 320 × 640 and 2x', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await _openWord(tester, VoiceUseCases(FakeVoiceProvider()), textScale: 2);
+    await tester.scrollUntilVisible(find.text('ลองเขียนคำที่ได้ยิน'), 180);
+    await _tap(tester, 'ลองเขียนคำที่ได้ยิน');
+    final input = find.byType(TextField);
+    await tester.scrollUntilVisible(input, 150);
+    await tester.enterText(input, 'station');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await tester.pumpAndSettle();
+    final check = find.text('ตรวจคำตอบ');
+    expect(check.hitTestable(), findsOneWidget);
+    expect(tester.getBottomRight(check).dy, lessThan(350));
+    await tester.tap(check);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.text('สะกดถูกแล้ว'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'DictationQuizScreen automatically plays word at 1.0x speed on start',
     (WidgetTester tester) async {
@@ -99,6 +126,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final inputFinder = find.byType(TextField);
+    await tester.scrollUntilVisible(
+      inputFinder,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(inputFinder, findsOneWidget);
     final firstTile = find.byKey(const ValueKey('dictation-letter-0'));
     final lastTile = find.byKey(const ValueKey('dictation-letter-7'));
@@ -154,14 +186,27 @@ void main() {
     expect(find.text('ตอนนี้ฟังเสียงไม่ได้'), findsOneWidget);
     await _tap(tester, 'เปิดคำใบ้แทน');
     expect(find.text('สถานี'), findsOneWidget);
-    expect(find.text('Meet me at the ____.'), findsOneWidget);
+    final contextualHint = find.text('Meet me at the ____.');
+    await tester.scrollUntilVisible(contextualHint, 140);
+    await tester.pumpAndSettle();
+    expect(contextualHint.hitTestable(), findsOneWidget);
     await _tap(tester, 'ลองเขียนคำ');
     final input = find.byType(TextField);
+    await tester.scrollUntilVisible(
+      input,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(input, 'staton');
     await _tap(tester, 'ตรวจคำตอบ');
     expect(find.text('ยังขาดตัว i'), findsOneWidget);
     expect(find.text('staton'), findsOneWidget);
     await _tap(tester, 'แก้คำตอบ');
+    await tester.scrollUntilVisible(
+      input,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(tester.widget<TextField>(input).controller!.text, 'staton');
     await tester.enterText(input, 'station');
     await _tap(tester, 'ตรวจคำตอบ');
@@ -212,7 +257,15 @@ Future<void> _openWord(
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final button = find.text(label);
-  await tester.ensureVisible(button);
-  await tester.tap(button);
+  if (button.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      button,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(button), alignment: .5);
+  await tester.pump();
+  await tester.tap(button.hitTestable());
   await tester.pumpAndSettle();
 }

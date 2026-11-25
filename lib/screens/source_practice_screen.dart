@@ -597,6 +597,8 @@ class _SourcePracticeScreenState extends State<SourcePracticeScreen> {
     try {
       final preview = await _validatedPreviewForLaunch();
       if (preview == null || !mounted) return;
+      final ownerId = _ownerId;
+      if (ownerId == null) return;
       await AppNavigator.pushPage<void>(
         context,
         AppPage<void>(
@@ -604,6 +606,8 @@ class _SourcePracticeScreenState extends State<SourcePracticeScreen> {
           builder: (_) => QuizScreen(
             categoryId: widget.categoryId,
             categoryName: widget.categoryName,
+            expectedOwnerId: ownerId,
+            configureRound: true,
             returnLabel: 'กลับไปเลือกกิจกรรม',
             wordIds: preview.matchedWords
                 .take(_maxPracticeWords)

@@ -28,9 +28,20 @@ void main() {
     'SentenceScrambleScreen allows word selection and sentence checking',
     (WidgetTester tester) async {
       final fakeVoice = FakeVoiceProvider();
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
           home: SentenceScrambleScreen(
             targetSentence: 'cat is sleeping',
             voice: VoiceUseCases(fakeVoice),
@@ -41,6 +52,28 @@ void main() {
 
       expect(find.text('เรียงประโยคภาษาอังกฤษ'), findsOneWidget);
       expect(fakeVoice.spokenRequests.length, 1);
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        if (target.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(target, 120);
+        }
+        await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(target.hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await tap('cat');
+      await tap('เอาคำล่าสุดออก');
+      await tap('cat');
+      await tap('is');
+      await tap('sleeping');
+      await tap('ตรวจประโยค');
+      final result = find.text('ถูกต้อง! (Great job)');
+      await tester.scrollUntilVisible(result, 120);
+      expect(result, findsOneWidget);
+      expect(find.textContaining('ประโยคนี้มี 3 คำ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

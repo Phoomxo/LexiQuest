@@ -392,7 +392,9 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+
+  Widget _buildPage(BuildContext context) {
     final assessment = _assessment;
     final reference = _referenceSentence;
     return Scaffold(
@@ -444,7 +446,13 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                         ValueListenableBuilder<List<double>>(
                           valueListenable: _levels,
                           builder: (context, levels, _) => levels.isEmpty
-                              ? const SizedBox.shrink()
+                              ? const ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.graphic_eq_rounded,
+                                    color: Color(0xFF76E6C5),
+                                    size: 36,
+                                  ),
+                                )
                               : Semantics(
                                   label: 'ความดังสัมพัทธ์จากไมโครโฟน',
                                   child: SizedBox(
@@ -471,6 +479,10 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
               const SizedBox(height: 12),
               FilledButton.icon(
                 key: const ValueKey<String>('shadowing-listen-button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: M3Theme.error,
+                  minimumSize: const Size.fromHeight(52),
+                ),
                 onPressed:
                     reference == null || _starting || _pendingEvidence != null
                     ? null
@@ -489,6 +501,10 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                         Text('ข้อความที่ได้ยิน: $_transcript'),
                         if (assessment != null) ...[
                           const SizedBox(height: 8),
+                          Text(
+                            'ผลวิเคราะห์การพูด',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                           Center(
                             child: CustomPaint(
                               key: const ValueKey('shadowing-radar'),
@@ -534,6 +550,16 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
                     ),
                   ),
                 ),
+                if (assessment != null)
+                  Card(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'ฝึกต่อจากผลรอบนี้\n${_practiceTip(assessment)}',
+                      ),
+                    ),
+                  ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -595,6 +621,16 @@ class _ShadowingChallengeScreenState extends State<ShadowingChallengeScreen>
         ),
       ),
     );
+  }
+
+  String _practiceTip(TranscriptPronunciationAssessment assessment) {
+    if (assessment.isExactMatch) {
+      return 'ระบบจับคำได้ตรงกับประโยคต้นแบบ ลองพูดอีกครั้งโดยเว้นจังหวะตามเสียงต้นแบบ';
+    }
+    if (assessment.wordCoveragePercent < 100) {
+      return 'ระบบจับคำในประโยคได้ ${assessment.wordCoveragePercent}% ลองฟังต้นแบบแล้วพูดเป็นช่วงสั้น ๆ ก่อนพูดทั้งประโยค';
+    }
+    return 'ระบบจับคำเป้าหมายได้ครบ ลองเทียบข้อความที่ได้ยินกับต้นแบบ แล้วพูดตามลำดับคำอีกครั้ง';
   }
 
   String _failureText(SpeechFailureCode code) => switch (code) {

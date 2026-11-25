@@ -1082,7 +1082,7 @@ void main() {
       expect(voice.requests.single.speed, voice.preparations.single.speed);
       expect(prepared.isCompleted, isFalse);
       expect(find.text('เพิ่มเข้าคลัง'), findsOneWidget);
-      final title = find.text('สแกนวัตถุ');
+      final title = find.text('LiteRT AI Scanner');
       expect(
         tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
         isFalse,
@@ -1130,7 +1130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BackButton), findsOneWidget);
-    final title = find.text('สแกนวัตถุ');
+    final title = find.text('LiteRT AI Scanner');
     expect(
       tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
       isFalse,

@@ -475,7 +475,7 @@ final class LearningUseCases {
     ).firstOrNull;
   }
 
-  Future<({QuizSession? existing, int available})> prepareCategoryQuiz({
+  Future<({QuizSession? existing, int available})> prepareQuizRound({
     required QuizOrigin origin,
     required String expectedOwnerId,
     bool skipUnavailable = false,
@@ -485,20 +485,27 @@ final class LearningUseCases {
     if (origin.categoryId == null || !supportsDurableQuiz) {
       throw StateError('Configured category quiz unavailable');
     }
+    final ids = origin.wordIds;
+    if (ids != null && !_isConfiguredSource(origin)) {
+      throw StateError('Configured source quiz unavailable');
+    }
     _checkOrigin(
       origin,
       kind: origin.promptKind,
       categoryId: origin.categoryId,
+      wordIds: ids,
     );
     final open = await _openRound(owner.id, origin, skipUnavailable);
     if (open != null) return (existing: _quizSession(open), available: 0);
-    final questions = await _categoryQuizQuestions(
-      owner.id,
-      origin.categoryId,
-      origin.promptKind,
-      10,
-      configured: true,
-    );
+    final questions = ids == null
+        ? await _categoryQuizQuestions(
+            owner.id,
+            origin.categoryId,
+            origin.promptKind,
+            20,
+            configured: true,
+          )
+        : await _configuredSourceQuestions(owner.id, origin, 20);
     return (existing: null, available: questions.length);
   }
 
@@ -716,6 +723,7 @@ final class LearningUseCases {
     bool skipUnavailable = false,
     String? categoryName,
     String? returnLabel,
+    QuizRoundSettings? settings,
   }) => _startWordPractice(
     wordIds,
     limit,
@@ -726,6 +734,7 @@ final class LearningUseCases {
     skipUnavailable: skipUnavailable,
     categoryName: categoryName,
     returnLabel: returnLabel,
+    settings: settings,
   );
 
   Future<QuizSession> _startWordPractice(
@@ -738,6 +747,7 @@ final class LearningUseCases {
     bool skipUnavailable = false,
     String? categoryName,
     String? returnLabel,
+    QuizRoundSettings? settings,
   }) async {
     if (limit < 1 || limit > 100) {
       throw RangeError.range(limit, 1, 100, 'limit');
@@ -750,10 +760,25 @@ final class LearningUseCases {
     final owner = await owners.getOrCreateActiveOwner();
     _requireExpectedOwner(owner.id, expectedOwnerId);
     _checkOrigin(origin, kind: kind, wordIds: selectedIds);
+    if (settings != null &&
+        (origin == null ||
+            !supportsDurableQuiz ||
+            !_isConfiguredSource(origin))) {
+      throw StateError('Configured source quiz unavailable');
+    }
     final open = await _openRound(owner.id, origin, skipUnavailable);
     if (open != null) return _quizSession(open);
     final List<QuizQuestion> questions;
-    if (kind != QuizPromptKind.meaningChoice) {
+    if (settings != null) {
+      questions = await _configuredSourceQuestions(
+        owner.id,
+        origin!,
+        settings.questionCount,
+      );
+      if (questions.length < settings.questionCount) {
+        throw QuizRoundShortage(questions.length);
+      }
+    } else if (kind != QuizPromptKind.meaningChoice) {
       final words = await repository.listQuizWords(
         ownerId: owner.id,
         limit: null,
@@ -793,7 +818,37 @@ final class LearningUseCases {
       origin: origin,
       categoryName: categoryName,
       returnLabel: returnLabel,
+      settings: settings,
     );
+  }
+
+  bool _isConfiguredSource(QuizOrigin origin) =>
+      origin.route == 'sourcePractice' &&
+      origin.parentId != null &&
+      origin.categoryId != null &&
+      origin.wordIds != null &&
+      origin.promptKind == QuizPromptKind.meaningChoice;
+
+  Future<List<QuizQuestion>> _configuredSourceQuestions(
+    String ownerId,
+    QuizOrigin origin,
+    int limit,
+  ) async {
+    final selected = await repository.listQuizWords(
+      ownerId: ownerId,
+      categoryId: origin.categoryId,
+      wordIds: origin.wordIds!.toSet(),
+      limit: null,
+    );
+    final options = selected.isEmpty
+        ? const <QuizWord>[]
+        : await repository.listQuizWords(ownerId: ownerId, limit: 100);
+    return QuizPromptPolicy.build(
+      words: selected,
+      optionWords: options,
+      kind: origin.promptKind,
+      limit: limit,
+    ).where((question) => question.options.toSet().length >= 2).toList();
   }
 
   Future<QuizRound?> _openRound(

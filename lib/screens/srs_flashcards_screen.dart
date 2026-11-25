@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../config/m3_theme.dart';
 import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
+import '../features/learning/domain/scramble_prompt_policy.dart';
 import '../features/learning/domain/srs_recall_snapshot.dart';
 import '../runtime/app_dependencies.dart';
 import '../runtime/field_feature.dart';
@@ -15,6 +16,8 @@ import '../runtime/registries/feature_registry.dart';
 import '../features/voice/application/voice_use_cases.dart';
 import '../voice/voice_models.dart';
 import '../navigation/app_routes.dart';
+import '../services/object_vocabulary_database.dart';
+import '../services/cefr_service.dart';
 import 'score_screen.dart';
 
 extension on RecallRating {
@@ -30,18 +33,19 @@ extension on RecallRating {
     RecallRating.good => 'จำได้แล้ว',
     RecallRating.easy => 'จำได้ง่าย',
   };
-  String get intervalLabel => switch (this) {
-    RecallRating.again => '< 10 นาที',
-    RecallRating.hard => '1.2 วัน',
-    RecallRating.good => '4.5 วัน',
-    RecallRating.easy => '12 วัน',
-  };
+  String get intervalLabel => _reviewInterval(interval);
   Color get color => switch (this) {
     RecallRating.again => M3Theme.error,
     RecallRating.hard => M3Theme.momentumInk,
     RecallRating.good => M3Theme.mastery,
     RecallRating.easy => M3Theme.primary,
   };
+}
+
+String _reviewInterval(Duration interval) {
+  if (interval < const Duration(days: 1)) return '${interval.inMinutes} นาที';
+  final days = interval.inMinutes / Duration.minutesPerDay;
+  return '${days.toStringAsFixed(days == days.round() ? 0 : 1)} วัน';
 }
 
 class SrsFlashcardsScreen extends StatefulWidget {
@@ -82,6 +86,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
   DateTime? _submittedAtUtc;
   int? _responseTimeMs;
   RecallRating? _submittedRating;
+  SrsSnapshot? _scheduledReview;
   bool _saved = false;
   bool _saveFailureShown = false;
   int _correctCount = 0;
@@ -283,7 +288,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                 categoryId: 'compatibility',
                 spelling: entry.value['word'] ?? '',
                 meaning: entry.value['translation'] ?? '',
-                partOfSpeech: entry.value['example'] ?? '',
+                partOfSpeech: entry.value['partOfSpeech'] ?? '',
               ),
               options: const [],
             ),
@@ -360,7 +365,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
         final card = _currentQuestion.word;
         final hasSnapshot =
             card.spelling.trim().isNotEmpty && card.meaning.trim().isNotEmpty;
-        await learning.recordAnswer(
+        final result = await learning.recordAnswer(
           sessionId: _session!.id,
           wordId: card.id,
           promptMode: 'srsRecall',
@@ -380,6 +385,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
               : null,
         );
         if (!await _validateContext(learning, generation)) return;
+        _scheduledReview = result.srs;
       }
       if (!mounted) return;
       if (_saveFailureShown) {
@@ -433,6 +439,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
         _submittedAtUtc = null;
         _responseTimeMs = null;
         _submittedRating = null;
+        _scheduledReview = null;
         _saved = false;
         _companionVisible = false;
         _companionSkipped = false;
@@ -729,9 +736,7 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        _isSourcePractice
-                            ? 'ชุดคำจากเนื้อหา'
-                            : 'คิวทบทวนบัตรคำ',
+                        _isSourcePractice ? 'ชุดคำจากเนื้อหา' : 'คิวทบทวน FSRS',
                         style: typography.titleSmall,
                       ),
                     ),
@@ -803,6 +808,19 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
                     Text(
                       'ผลที่คุณเลือก: ${_submittedRating == RecallRating.again ? 'จำไม่ได้' : _submittedRating!.caption}',
                     ),
+                    if (_scheduledReview case SrsSnapshot(
+                      lastReviewAtUtc: final reviewed?,
+                      dueAtUtc: final due?,
+                      :final stability,
+                    ))
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            'รอบถัดไปใน ${_reviewInterval(due.difference(reviewed))} · ความคงทน ${stability.toStringAsFixed(2)} วัน',
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -827,79 +845,68 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
             ] else if (!_saving && _isFlipped) ...[
               Text('ประเมินระดับความจำ', style: typography.titleSmall),
               const SizedBox(height: 8),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final minWidth = MediaQuery.textScalerOf(context).scale(62);
-                  const spacing = 6.0;
-                  final width = max(
-                    minWidth,
-                    (constraints.maxWidth - spacing * 3) / 4,
-                  );
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: IntrinsicHeight(child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: spacing,
-                      children: [
-                        for (final rating in RecallRating.values)
-                          SizedBox(
-                            width: width,
-                            child: OutlinedButton(
-                              key: ValueKey('recall-rating-${rating.name}'),
-                              onPressed:
-                                  _submittedRating != null &&
-                                      rating != _submittedRating
-                                  ? null
-                                  : () => _rateItem(rating),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: rating.color,
-                                minimumSize: const Size(48, 64),
-                                side: BorderSide(
-                                  color: rating.color.withValues(alpha: 0.65),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                backgroundColor: rating.color.withValues(
-                                  alpha: 0.10,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                  vertical: 6,
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    rating.label,
-                                    style: typography.labelMedium?.copyWith(
-                                      color: rating.color,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    rating.caption,
-                                    textAlign: TextAlign.center,
-                                    style: typography.labelSmall?.copyWith(
-                                      color: rating.color,
-                                    ),
-                                  ),
-                                  Text(
-                                    rating.intervalLabel,
-                                    textAlign: TextAlign.center,
-                                    style: typography.labelMedium?.copyWith(
-                                      color: rating.color,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    for (final rating in RecallRating.values)
+                      Expanded(
+                        child: OutlinedButton(
+                          key: ValueKey('recall-rating-${rating.name}'),
+                          onPressed:
+                              _submittedRating != null &&
+                                  rating != _submittedRating
+                              ? null
+                              : () => _rateItem(rating),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: rating.color,
+                            minimumSize: const Size(48, 64),
+                            side: BorderSide(
+                              color: rating.color.withValues(alpha: 0.65),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            backgroundColor: rating.color.withValues(
+                              alpha: 0.10,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                              vertical: 6,
                             ),
                           ),
-                      ],
-                    )),
-                  );
-                },
+                          child: Column(
+                            children: [
+                              Text(
+                                rating.label,
+                                textAlign: TextAlign.center,
+                                style: typography.labelSmall?.copyWith(
+                                  color: rating.color,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                rating.caption,
+                                textAlign: TextAlign.center,
+                                style: typography.labelSmall?.copyWith(
+                                  color: rating.color,
+                                ),
+                              ),
+                              Text(
+                                rating.intervalLabel,
+                                textAlign: TextAlign.center,
+                                style: typography.labelMedium?.copyWith(
+                                  color: rating.color,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ] else if (!_saving)
               TextButton(
@@ -944,6 +951,27 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
   );
 
   Widget _back(BuildContext context, QuizWord word) {
+    final metadata = const ObjectVocabularyDatabase()
+        .lookupBySpellingAndMeaning(word.spelling, word.meaning);
+    final cefrWord = CefrService.defaultCefrDatabase
+        .where(
+          (entry) =>
+              entry.word.toLowerCase() == word.spelling.toLowerCase() &&
+              entry.meaning == word.meaning,
+        )
+        .firstOrNull;
+    final partOfSpeech = word.partOfSpeech.isEmpty
+        ? cefrWord?.partOfSpeech ?? ''
+        : word.partOfSpeech;
+    final example = _isCompatibilityDeck
+        ? widget.wordList![_currentIndex]['example']
+        : ScramblePromptPolicy.sentenceFor(word)?.sentence ??
+              cefrWord?.exampleSentence ??
+              metadata?.exampleSentence;
+    final pronunciation = [
+      if (metadata != null && metadata.phonetic.isNotEmpty) metadata.phonetic,
+      if (partOfSpeech.isNotEmpty) partOfSpeech,
+    ].join(' · ');
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -956,10 +984,10 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
             context,
           ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        if (word.partOfSpeech.isNotEmpty) ...[
+        if (pronunciation.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(
-            word.partOfSpeech,
+            pronunciation,
             textAlign: TextAlign.center,
             style: Theme.of(
               context,
@@ -977,6 +1005,14 @@ class _SrsFlashcardsScreenState extends State<SrsFlashcardsScreen>
             ),
           ),
         ],
+        if (example != null && example.isNotEmpty)
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('ประโยคตัวอย่าง\n$example'),
+            ),
+          ),
       ],
     );
   }

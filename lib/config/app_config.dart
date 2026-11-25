@@ -2,6 +2,10 @@ import 'package:flutter/foundation.dart';
 
 const _invalidVoiceApiUrl = 'Voice API URL is not configured.';
 
+const cloudSyncEnabledForBuild = bool.fromEnvironment(
+  'LEXIQUEST_CLOUD_SYNC_ENABLED',
+);
+
 /// Immutable application configuration containing only a sanitized voice API
 /// and AI API origin. No credential or API key is shipped in the Flutter
 /// application.

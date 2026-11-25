@@ -445,6 +445,16 @@ class _CrosswordGameState extends State<_CrosswordGame> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Chip(
+                    label: Text('${_puzzle.clues.length} คำใบ้'),
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
+                    side: BorderSide.none,
+                  ),
+                ),
                 _CrosswordGrid(
                   puzzle: _puzzle,
                   onSelect: _canEdit
@@ -496,6 +506,13 @@ class _CrosswordGameState extends State<_CrosswordGame> {
                               ChoiceChip(
                                 label: Text(step == 1 ? 'แนวนอน' : 'แนวตั้ง'),
                                 selected: clue.step == step,
+                                selectedColor: Theme.of(
+                                  context,
+                                ).colorScheme.primaryContainer,
+                                shape: const StadiumBorder(),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                                showCheckmark: false,
                                 onSelected:
                                     !_canEdit ||
                                         !_puzzle.clues.any(

@@ -236,6 +236,50 @@ void main() {
     ),
   );
 
+  testWidgets('confirmed source practice shares the durable quiz setup', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      screen(
+        text: 'Meet me at the station.',
+        textScale: 2,
+        size: const Size(320, 640),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('choose-source-file')));
+    await _pumpUntilFound(tester, find.byKey(const ValueKey('source-text')));
+    final confirm = find.byKey(const ValueKey('confirm-source'));
+    await _scrollUntilFound(tester, confirm);
+    await tester.tap(confirm);
+    final quiz = find.byKey(const ValueKey('start-source-quiz'));
+    await _scrollUntilFound(tester, quiz);
+    await tester.tap(quiz);
+    await _pumpUntilFound(tester, find.text('ตั้งค่าก่อนฝึก'));
+    await tester.runAsync(() => _expectNoPracticeWrites(database));
+    final listen = find.text('ฟังและอ่าน');
+    await tester.ensureVisible(listen);
+    await tester.tap(listen);
+    await tester.pump();
+    final start = find.text('เริ่มฝึก');
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await _pumpUntilFound(tester, find.text('station'));
+    final sessions = (await tester.runAsync(
+      () => database.select(database.learningSessions).get(),
+    ))!;
+    expect(sessions.single.ownerId, ownerId);
+    expect(sessions.single.activityType, 'sourcePractice');
+    expect(find.text('ฟังคำนี้'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'source preview reviews, cancels and stores a local content report',
     (tester) async {
@@ -1859,7 +1903,9 @@ void main() {
     await _expectNoPracticeWrites(database);
 
     await tester.tap(find.byKey(const ValueKey('start-source-quiz')));
-    await _pumpUntilFound(tester, find.text('แบบทดสอบจากเนื้อหานี้'));
+    await _pumpUntilFound(tester, find.text('ตั้งค่าก่อนฝึก'));
+    await _expectNoPracticeWrites(database);
+    await _startConfiguredSourceQuiz(tester);
     final session = await database
         .select(database.learningSessions)
         .getSingle();
@@ -2260,7 +2306,10 @@ void main() {
 
     start.onPressed!();
     start.onPressed!();
-    await _pumpUntilFound(tester, find.text('แบบทดสอบจากเนื้อหานี้'));
+    await _pumpUntilFound(tester, find.text('ตั้งค่าก่อนฝึก'));
+    expect(find.byType(QuizScreen, skipOffstage: false), findsOneWidget);
+    await _expectNoPracticeWrites(database);
+    await _startConfiguredSourceQuiz(tester, twice: true);
 
     expect(
       await database.select(database.learningSessions).get(),
@@ -2423,7 +2472,9 @@ void main() {
       find.byKey(const ValueKey('start-source-quiz')),
     );
     await tester.tap(find.byKey(const ValueKey('start-source-quiz')));
-    await _pumpUntilFound(tester, find.text('แบบทดสอบจากเนื้อหานี้'));
+    await _pumpUntilFound(tester, find.text('ตั้งค่าก่อนฝึก'));
+    await _expectNoPracticeWrites(database);
+    await _startConfiguredSourceQuiz(tester);
 
     expect(find.text('แบบทดสอบจากเนื้อหานี้'), findsOneWidget);
     expect(
@@ -2575,6 +2626,24 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _startConfiguredSourceQuiz(
+  WidgetTester tester, {
+  bool twice = false,
+}) async {
+  final start = find.widgetWithText(FilledButton, 'เริ่มฝึก');
+  await Scrollable.ensureVisible(tester.element(start), alignment: .5);
+  await tester.pump();
+  expect(start.hitTestable(), findsOneWidget);
+  if (twice) {
+    final startRound = tester.widget<FilledButton>(start).onPressed!;
+    startRound();
+    startRound();
+  } else {
+    await tester.tap(start);
+  }
+  await _pumpUntilFound(tester, find.text('station'));
 }
 
 Future<void> _expectNoPracticeWrites(AppDatabase database) async {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'focus_planner_panel.dart';
 
 import '../config/m3_theme.dart';
+import '../widgets/backend_status_card.dart';
 import '../features/motivation/domain/focus_models.dart';
 import '../features/progress/domain/progress_models.dart';
 import '../features/progress/application/progress_use_cases.dart';
@@ -499,6 +500,7 @@ class _MasteryDashboardScreenState extends State<MasteryDashboardScreen> {
                             ),
                             const SizedBox(height: 8),
                             const _PrivacySettingsButton(),
+                            const BackendStatusCard(),
                           ],
                         ],
                       ),
@@ -658,6 +660,7 @@ class _DashboardBody extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const _PrivacySettingsButton(),
+          const BackendStatusCard(),
         ],
         if (showMotivation && progress.learningDays != null)
           _LearningWeek(

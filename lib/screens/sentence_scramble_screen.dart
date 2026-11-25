@@ -6,6 +6,7 @@ import '../features/learning/application/learning_use_cases.dart';
 import '../features/learning/domain/learning_models.dart';
 import '../runtime/field_feature_registry.dart';
 import 'quiz_screen.dart';
+import 'scramble_tiles.dart';
 
 class SentenceScrambleScreen extends StatelessWidget {
   const SentenceScrambleScreen({
@@ -127,7 +128,7 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
   void _checkSentence() {
     final userSentence = _userSelection.join(' ');
     setState(() {
-      _isCorrect = userSentence == widget.targetSentence;
+      _isCorrect = userSentence == _originalWords.join(' ');
     });
   }
 
@@ -150,123 +151,112 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'เรียงประโยคภาษาอังกฤษ',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        backgroundColor: M3Theme.primary,
+        toolbarHeight: M3Theme.appBarToolbarHeight(context),
+        title: M3Theme.appBarTitle(context, 'เรียงประโยคภาษาอังกฤษ'),
         centerTitle: true,
       ),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(20.0),
-        child: Column(
-          children: [
-            if (widget.translation.isNotEmpty) ...[
-              Text(
-                widget.translation,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: M3Theme.primary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-            ],
-            IconButton(
-              icon: const Icon(
-                Icons.volume_up,
-                size: 36,
+        children: [
+          if (widget.translation.isNotEmpty) ...[
+            Text(
+              widget.translation,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
                 color: M3Theme.primary,
               ),
-              onPressed: _playAudio,
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 20),
-            // User selection area
-            Container(
-              constraints: const BoxConstraints(minHeight: 80),
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: M3Theme.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: M3Theme.border),
-              ),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: List.generate(_userSelection.length, (index) {
-                  return ActionChip(
-                    label: Text(
-                      _userSelection[index],
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    onPressed: () => _deselectWord(index),
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.primaryContainer,
-                  );
-                }),
-              ),
-            ),
-            const SizedBox(height: 30),
-            // Scrambled pool area
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: List.generate(_scrambledWords.length, (index) {
-                return ChoiceChip(
-                  label: Text(
-                    _scrambledWords[index],
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                  selected: false,
-                  onSelected: (_) => _selectWord(index),
-                );
-              }),
-            ),
-            const Spacer(),
-            Row(
+            const SizedBox(height: 12),
+          ],
+          IconButton(
+            icon: const Icon(Icons.volume_up, size: 36, color: M3Theme.primary),
+            onPressed: _playAudio,
+            tooltip: 'ฟังเสียงประโยค',
+          ),
+          const SizedBox(height: 20),
+          ScrambleRack(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _reset,
-                    child: const Text('เริ่มใหม่'),
-                  ),
+                const Text('คำที่เรียงไว้'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: List.generate(_userSelection.length, (index) {
+                    return ActionChip(
+                      label: Text(
+                        _userSelection[index],
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                      onPressed: () => _deselectWord(index),
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primaryContainer,
+                    );
+                  }),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _userSelection.isNotEmpty
-                        ? _checkSentence
-                        : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: M3Theme.primary,
-                    ),
-                    child: const Text(
-                      'ตรวจประโยค',
-                      style: TextStyle(color: Colors.white),
-                    ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    onPressed: _userSelection.isEmpty
+                        ? null
+                        : () => _deselectWord(_userSelection.length - 1),
+                    icon: const Icon(Icons.undo),
+                    label: const Text('เอาคำล่าสุดออก'),
                   ),
                 ),
               ],
             ),
-            if (_isCorrect != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                _isCorrect!
-                    ? 'ถูกต้อง! (Great job)'
-                    : 'เรียงยังไม่ถูกต้อง ลองใหม่อีกครั้ง',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: _isCorrect! ? M3Theme.mastery : M3Theme.error,
+          ),
+          const SizedBox(height: 30),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: List.generate(_scrambledWords.length, (index) {
+              return ChoiceChip(
+                label: Text(
+                  _scrambledWords[index],
+                  style: const TextStyle(fontSize: 16),
+                ),
+                selected: false,
+                onSelected: (_) => _selectWord(index),
+              );
+            }),
+          ),
+          SentenceStructureHint(sentence: widget.targetSentence),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(onPressed: _reset, child: const Text('เริ่มใหม่')),
+              FilledButton(
+                onPressed: _userSelection.isNotEmpty ? _checkSentence : null,
+                style: FilledButton.styleFrom(backgroundColor: M3Theme.primary),
+                child: const Text(
+                  'ตรวจประโยค',
+                  style: TextStyle(color: Colors.white),
                 ),
               ),
             ],
+          ),
+          if (_isCorrect != null) ...[
             const SizedBox(height: 16),
+            Text(
+              _isCorrect!
+                  ? 'ถูกต้อง! (Great job)'
+                  : 'เรียงยังไม่ถูกต้อง ลองใหม่อีกครั้ง',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: _isCorrect! ? M3Theme.mastery : M3Theme.error,
+              ),
+            ),
           ],
-        ),
+          const SizedBox(height: 16),
+        ],
       ),
     );
   }

@@ -1045,10 +1045,9 @@ void main() {
       const ValueKey<String>('settings-permission-center'),
     );
     await tester.scrollUntilVisible(center, 250);
-    await tester.ensureVisible(center);
-    await tester.drag(find.byType(ListView), const Offset(0, -120));
+    await Scrollable.ensureVisible(tester.element(center), alignment: .5);
     await tester.pumpAndSettle();
-    await tester.tap(center);
+    await tester.tap(center.hitTestable());
     await tester.pumpAndSettle();
 
     expect(find.byType(DevicePermissionCenterScreen), findsOneWidget);

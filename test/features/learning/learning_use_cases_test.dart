@@ -165,7 +165,7 @@ void main() {
         categoryId: 'category-1',
         promptKind: QuizPromptKind.meaningChoice,
       );
-      final preview = await useCases.prepareCategoryQuiz(
+      final preview = await useCases.prepareQuizRound(
         origin: origin,
         expectedOwnerId: owner.id,
       );
@@ -202,7 +202,7 @@ void main() {
         unorderedEquals(['สถานี', 'ตั๋ว']),
       );
       expect(oneQuestion.durableRound?.plan.settings?.questionCount, 1);
-      final reopened = await useCases.prepareCategoryQuiz(
+      final reopened = await useCases.prepareQuizRound(
         origin: origin,
         expectedOwnerId: owner.id,
       );

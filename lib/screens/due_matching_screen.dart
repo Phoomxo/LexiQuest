@@ -239,9 +239,15 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
   Widget _card(QuizWord word, {required bool isSpelling}) {
     final selected = (isSpelling ? _left : _right) == word;
     final matched = _matched.contains(word.id);
+    final wrong = (isSpelling ? _miss?.target : _miss?.selected)?.id == word.id;
     final label = isSpelling ? word.spelling : word.meaning;
     return Semantics(
       selected: selected || matched,
+      value: matched
+          ? 'จับคู่ถูก'
+          : wrong
+          ? 'จับคู่ผิด'
+          : null,
       child: OutlinedButton(
         key: ValueKey('match:${isSpelling ? 'word' : 'meaning'}:${word.id}'),
         style: OutlinedButton.styleFrom(
@@ -255,16 +261,24 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
           side: BorderSide(
             color: matched
                 ? M3Theme.mastery
+                : wrong
+                ? M3Theme.error
                 : selected
                 ? M3Theme.primary
                 : M3Theme.border,
             width: selected ? 2 : 1,
           ),
-          foregroundColor: M3Theme.ink,
+          foregroundColor: wrong
+              ? M3Theme.error
+              : selected
+              ? M3Theme.primary
+              : M3Theme.ink,
           disabledForegroundColor: matched ? M3Theme.mastery : null,
           disabledBackgroundColor: matched ? const Color(0xFFE5F4EF) : null,
-          backgroundColor: selected
-              ? M3Theme.porcelainTheme.colorScheme.secondaryContainer
+          backgroundColor: wrong
+              ? M3Theme.error.withValues(alpha: .09)
+              : selected
+              ? M3Theme.porcelainTheme.colorScheme.primaryContainer
               : Colors.white,
         ),
         onPressed: _busy || _pending != null || matched || _roundOver
@@ -278,9 +292,50 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
   @override
   Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
 
+  Widget _roundProgress(int total) => Card(
+    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(
+            child: LinearProgressIndicator(
+              value: _matched.length / total,
+              semanticsLabel: 'จับคู่สำเร็จ ${_matched.length} จาก $total คู่',
+              color: M3Theme.mastery,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ExcludeSemantics(child: Text('${_matched.length}/$total')),
+          const SizedBox(width: 8),
+          Semantics(
+            label: 'เหลือ $_hearts หัวใจ',
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  for (var index = 0; index < _initialHearts; index++)
+                    Icon(
+                      index < _hearts ? Icons.favorite : Icons.favorite_border,
+                      color: index < _hearts ? M3Theme.error : M3Theme.muted,
+                      size: 20,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _buildPage(BuildContext context) {
     final words = _round?.words;
     final summary = _summary;
+    final hint =
+        _left ??
+        words?.where((word) => !_matched.contains(word.id)).firstOrNull;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -291,106 +346,87 @@ class _DueMatchingScreenState extends State<DueMatchingScreen> {
         body: SafeArea(
           child: AdaptiveContentPane(
             maxWidth: AdaptiveContentPane.formMaxWidth,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+            child: Column(
               children: [
-                if (_busy) const LinearProgressIndicator(),
-                if (words == null && !_busy && _error == null)
-                  const Text('ต้องมีคำที่ถึงเวลาทบทวนต่างกันอย่างน้อย 4 คำ'),
-                if (words != null) ...[
-                  Text(
-                    'จับคู่สำเร็จ ${_matched.length} จาก ${words.length} คู่',
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
+                if (words != null) _roundProgress(words.length),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      Expanded(
-                        child: LinearProgressIndicator(
-                          value: _matched.length / words.length,
-                          semanticsLabel: 'ความคืบหน้าการจับคู่',
-                          color: M3Theme.mastery,
-                          minHeight: 8,
-                          borderRadius: BorderRadius.circular(8),
+                      if (_busy) const LinearProgressIndicator(),
+                      if (words == null && !_busy && _error == null)
+                        const Text(
+                          'ต้องมีคำที่ถึงเวลาทบทวนต่างกันอย่างน้อย 4 คำ',
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Semantics(
-                        label: 'เหลือ $_hearts หัวใจ',
-                        child: ExcludeSemantics(
-                          child: Row(
+                      if (words != null) ...[
+                        if (summary == null) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (
-                                var index = 0;
-                                index < _initialHearts;
-                                index++
-                              )
-                                Icon(
-                                  index < _hearts
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  color: index < _hearts
-                                      ? M3Theme.error
-                                      : M3Theme.muted,
-                                  size: 20,
-                                ),
+                              _column(words, isSpelling: true),
+                              const SizedBox(width: 12),
+                              _column([
+                                ...words.skip(1),
+                                words.first,
+                              ], isSpelling: false),
                             ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (summary == null) ...[
-                    const SizedBox(height: 16),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _column(words, isSpelling: true),
-                        const SizedBox(width: 12),
-                        _column([
-                          ...words.skip(1),
-                          words.first,
-                        ], isSpelling: false),
+                        ] else
+                          const Text('บันทึกผลรอบจับคู่แล้ว'),
                       ],
-                    ),
-                  ] else
-                    const Text('บันทึกผลรอบจับคู่แล้ว'),
-                ],
-                if (_feedback case final feedback?)
-                  Semantics(liveRegion: true, child: Text(feedback)),
-                if (_miss case (:final target, :final selected))
-                  AstraFeedbackSheet.diagnosis(
-                    targetWord: target.spelling,
-                    explanation:
-                        'ความหมายที่แตะเป็นของคำว่า ${selected.spelling}',
-                    collocations: [
-                      AstraCollocationPill(
-                        phrase: '${target.spelling} (${target.meaning})',
-                        note: 'คู่ที่ตรงกัน',
-                      ),
-                      AstraCollocationPill(
-                        phrase: '${selected.spelling} (${selected.meaning})',
-                        note: 'คู่คำที่สับสน',
-                        isCorrect: false,
+                      if (_feedback case final feedback?)
+                        Semantics(liveRegion: true, child: Text(feedback)),
+                      if (summary == null && _miss == null && hint != null)
+                        Card(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          margin: const EdgeInsets.only(top: 12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              'ลองจับคู่ ${hint.spelling}${hint.partOfSpeech.isEmpty ? '' : ' · ${hint.partOfSpeech}'} กับความหมายที่ตรงกัน',
+                            ),
+                          ),
+                        ),
+                      if (_miss case (:final target, :final selected))
+                        AstraFeedbackSheet.diagnosis(
+                          targetWord: target.spelling,
+                          explanation:
+                              'ความหมายที่แตะเป็นของคำว่า ${selected.spelling}',
+                          collocations: [
+                            AstraCollocationPill(
+                              phrase: '${target.spelling} (${target.meaning})',
+                              note: 'คู่ที่ตรงกัน',
+                            ),
+                            AstraCollocationPill(
+                              phrase:
+                                  '${selected.spelling} (${selected.meaning})',
+                              note: 'คู่คำที่สับสน',
+                              isCorrect: false,
+                            ),
+                          ],
+                        ),
+                      if (_error case final error?) ...[
+                        Semantics(liveRegion: true, child: Text(error)),
+                        if (_pending != null)
+                          FilledButton(
+                            onPressed: _submit,
+                            child: const Text('ลองบันทึกอีกครั้ง'),
+                          )
+                        else if (_roundOver && words != null)
+                          FilledButton(
+                            onPressed: _finish,
+                            child: const Text('ลองบันทึกผลอีกครั้ง'),
+                          ),
+                      ],
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.maybePop(context),
+                        child: const Text('กลับไปเลือกเกม'),
                       ),
                     ],
                   ),
-                if (_error case final error?) ...[
-                  Semantics(liveRegion: true, child: Text(error)),
-                  if (_pending != null)
-                    FilledButton(
-                      onPressed: _submit,
-                      child: const Text('ลองบันทึกอีกครั้ง'),
-                    )
-                  else if (_roundOver && words != null)
-                    FilledButton(
-                      onPressed: _finish,
-                      child: const Text('ลองบันทึกผลอีกครั้ง'),
-                    ),
-                ],
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: _busy ? null : () => Navigator.maybePop(context),
-                  child: const Text('กลับไปเลือกเกม'),
                 ),
               ],
             ),
