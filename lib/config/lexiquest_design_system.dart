@@ -11,7 +11,9 @@ abstract final class LQColors {
   static const Color glassSurface = Color(0xFF0F172A);
   static const Color glassSurfaceElevated = Color(0xFF1E293B);
   static const Color glassBorder = Color(0x26FFFFFF); // 15% Specular White
-  static const Color glassBorderBright = Color(0x40FFFFFF); // 25% Specular White
+  static const Color glassBorderBright = Color(
+    0x40FFFFFF,
+  ); // 25% Specular White
 
   // Neon & Vivid Accents
   static const Color electricCyan = Color(0xFF00F0FF);
@@ -81,8 +83,12 @@ abstract final class LQRounds {
   static const BorderRadius roundedMd = BorderRadius.all(Radius.circular(md));
   static const BorderRadius roundedLg = BorderRadius.all(Radius.circular(lg));
   static const BorderRadius roundedXl = BorderRadius.all(Radius.circular(xl));
-  static const BorderRadius roundedSheet = BorderRadius.vertical(top: Radius.circular(sheet));
-  static const BorderRadius roundedPill = BorderRadius.all(Radius.circular(pill));
+  static const BorderRadius roundedSheet = BorderRadius.vertical(
+    top: Radius.circular(sheet),
+  );
+  static const BorderRadius roundedPill = BorderRadius.all(
+    Radius.circular(pill),
+  );
 }
 
 /// Precise Typography Scale
@@ -156,6 +162,9 @@ abstract final class LQHaptics {
   static void selection() => HapticFeedback.selectionClick();
   static void error() {
     HapticFeedback.heavyImpact();
-    Future<void>.delayed(const Duration(milliseconds: 100), HapticFeedback.heavyImpact);
+    Future<void>.delayed(
+      const Duration(milliseconds: 100),
+      HapticFeedback.heavyImpact,
+    );
   }
 }

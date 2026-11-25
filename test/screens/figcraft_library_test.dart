@@ -34,6 +34,7 @@ import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/dictation_quiz_screen.dart';
 import 'package:vocab_learning_app/screens/learning_pack_catalog_screen.dart';
 import 'package:vocab_learning_app/screens/listening_practice_menu_screen.dart';
+import 'package:vocab_learning_app/screens/main_navigation_screen.dart';
 import 'package:vocab_learning_app/screens/phonetic_explorer_screen.dart';
 import 'package:vocab_learning_app/screens/quiz_screen.dart';
 import 'package:vocab_learning_app/screens/score_screen.dart';
@@ -354,6 +355,7 @@ void main() {
         ),
       );
       await _pumpUntil(tester, find.byKey(const ValueKey('category-search')));
+      await tester.pumpAndSettle();
       final title = find.descendant(
         of: find.byType(AppBar),
         matching: find.text('คลังคำศัพท์'),
@@ -374,8 +376,9 @@ void main() {
       expect(import.hitTestable(), findsOneWidget);
       expect(review.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(import).dy, tester.getTopLeft(review).dy);
-      final addWord = find.byTooltip('เพิ่มคำ');
-      expect(addWord.hitTestable(), findsOneWidget);
+      final addWord = find.byKey(const ValueKey('library-add-word'));
+      expect(tester.widget<IconButton>(addWord).tooltip, 'เพิ่มคำ');
+      _expectAddWordColors(tester, M3Theme.porcelainTheme.colorScheme);
       await tester.tap(addWord);
       await _pumpUntil(tester, find.text('เลือกชุดที่จะเพิ่มคำ'));
       expect(tester.takeException(), isNull);
@@ -383,6 +386,43 @@ void main() {
       await disposeLibrary(tester);
     }
   });
+
+  testWidgets(
+    '320dp library shell uses the selected Ocean light or dark colors',
+    (tester) async {
+      try {
+        await pumpLibrary(tester);
+        tester.view.physicalSize = const Size(320, 640);
+        final lightTheme = M3Theme.lightThemeFor(themeId: 'theme_ocean');
+        final darkTheme = M3Theme.darkThemeFor(themeId: 'theme_ocean');
+        for (final (mode, colors) in [
+          (ThemeMode.light, lightTheme.colorScheme),
+          (ThemeMode.dark, darkTheme.colorScheme),
+        ]) {
+          await tester.pumpWidget(
+            AppDependenciesScope(
+              dependencies: dependencies,
+              child: MaterialApp(
+                theme: lightTheme,
+                darkTheme: darkTheme,
+                themeMode: mode,
+                home: const MainNavigationScreen(initialIndex: 2),
+              ),
+            ),
+          );
+          await _pumpUntil(
+            tester,
+            find.byKey(const ValueKey('category-search')),
+          );
+          await tester.pumpAndSettle();
+          _expectAddWordColors(tester, colors);
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        await disposeLibrary(tester);
+      }
+    },
+  );
 
   testWidgets(
     'library filters existing sets by level and restores after clear',
@@ -1982,6 +2022,18 @@ void main() {
       }
     },
   );
+}
+
+void _expectAddWordColors(WidgetTester tester, ColorScheme colors) {
+  final button = find.byKey(const ValueKey('library-add-word'));
+  expect(button.hitTestable(), findsOneWidget);
+  final icon = find.descendant(of: button, matching: find.byIcon(Icons.add));
+  final material = tester.widget<Material>(
+    find.ancestor(of: icon, matching: find.byType(Material)).first,
+  );
+  final glyph = find.descendant(of: icon, matching: find.byType(RichText));
+  expect(material.color, colors.primary);
+  expect(tester.widget<RichText>(glyph).text.style?.color, colors.onPrimary);
 }
 
 Future<void> _tapLabel(

@@ -221,7 +221,7 @@ class _WordGamesScreenState extends State<WordGamesScreen> {
       body: AdaptiveContentPane(
         child: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
               if (!available)
                 const Text('ยังเปิดเกมจากคลังคำศัพท์ไม่ได้')

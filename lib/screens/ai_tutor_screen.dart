@@ -851,7 +851,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
     final content = Column(
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
+          padding: EdgeInsets.fromLTRB(12, 6, 12, 2),
           child: Card(
             child: ListTile(
               leading: Icon(Icons.auto_awesome, color: M3Theme.primary),
@@ -898,7 +898,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
             child: Text('ไฟล์และข้อความต้นฉบับไม่ได้แนบ ตรวจแก้คำถามก่อนกดส่ง'),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             children: [
               Icon(
@@ -926,7 +926,7 @@ class _AiTutorScreenState extends State<AiTutorScreen>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -952,7 +952,6 @@ class _AiTutorScreenState extends State<AiTutorScreen>
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(
             spacing: 8,
-            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
@@ -977,18 +976,21 @@ class _AiTutorScreenState extends State<AiTutorScreen>
         _messages.isEmpty
             ? Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.chat_bubble_outline,
-                        size: 64,
+                        size: 40,
                         color: Theme.of(
                           context,
                         ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
                       Text(
                         'พิมพ์หรือพูดภาษาอังกฤษเพื่อเริ่มฝึก',
                         textAlign: TextAlign.center,

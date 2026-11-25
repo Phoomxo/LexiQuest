@@ -27,9 +27,11 @@ class CategoriesPage extends StatefulWidget {
     this.vocabulary,
     this.onOpenMenu,
     this.featureRegistry,
+    this.addWordColorScheme,
   });
 
   final VocabularyUseCases? vocabulary;
+  final ColorScheme? addWordColorScheme;
   final VoidCallback? onOpenMenu;
   final FieldFeatureRegistry? featureRegistry;
 
@@ -118,9 +120,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
       );
 
   @override
-  Widget build(BuildContext context) => M3Theme.porcelainPage(_buildPage);
+  Widget build(BuildContext context) {
+    final colors = widget.addWordColorScheme ?? Theme.of(context).colorScheme;
+    return M3Theme.porcelainPage((context) => _buildPage(context, colors));
+  }
 
-  Widget _buildPage(BuildContext context) {
+  Widget _buildPage(BuildContext context, ColorScheme addWordColors) {
     final scopedVocabulary = _useCases(context);
     final useCases = _ownerSubscription != null && _ownerId == null
         ? null
@@ -143,10 +148,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
         ? IconButton.filled(
             key: const ValueKey('library-add-word'),
             tooltip: 'เพิ่มคำ',
+            style: IconButton.styleFrom(
+              backgroundColor: addWordColors.primary,
+              foregroundColor: addWordColors.onPrimary,
+            ),
             onPressed: _choosingDestination
                 ? null
                 : () => _chooseDestination(context, useCases),
-            icon: const Icon(Icons.add),
+            icon: Icon(Icons.add, color: addWordColors.onPrimary),
           )
         : FilledButton.icon(
             key: const ValueKey('library-add-word'),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vocab_learning_app/features/gemini/domain/gemini_contracts.dart';
 import 'package:vocab_learning_app/features/media_practice/application/speech_practice_use_cases.dart';
@@ -715,6 +716,49 @@ void main() {
       await tester.tap(send);
       await tester.pumpAndSettle();
       expect(tutor.messages.length, 9);
+    },
+  );
+
+  testWidgets(
+    '320x640 shows the whole empty conversation above quick actions',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      addTearDown(tester.view.reset);
+      await (FontLoader(
+            'NotoSansThai',
+          )..addFont(rootBundle.load('assets/fonts/NotoSansThai-Variable.ttf')))
+          .load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AiTutorScreen(
+            voice: VoiceUseCases(_FakeVoice()),
+            geminiTutor: _FakeGeminiTutor(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heading = find.text('พิมพ์หรือพูดภาษาอังกฤษเพื่อเริ่มฝึก');
+      final viewport = tester.getRect(
+        find.ancestor(
+          of: heading,
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      final quickActions = find.text('ช่วยฉันคิดทีละขั้น');
+      for (final item in [
+        find.byIcon(Icons.chat_bubble_outline),
+        heading,
+        find.text('ลองใช้ปุ่มด่วนเหนือช่องพิมพ์เพื่อเริ่มต้น'),
+      ]) {
+        final bounds = tester.getRect(item);
+        expect(bounds.top, greaterThanOrEqualTo(viewport.top));
+        expect(bounds.bottom, lessThanOrEqualTo(viewport.bottom));
+        expect(bounds.bottom, lessThan(tester.getTopLeft(quickActions).dy));
+      }
+      expect(tester.takeException(), isNull);
     },
   );
 

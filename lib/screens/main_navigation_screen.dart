@@ -186,6 +186,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           screen: CategoriesPage(
             onOpenMenu: _openDrawer,
             featureRegistry: features,
+            addWordColorScheme: Theme.of(context).colorScheme,
           ),
           icon: Icons.menu_book_outlined,
           selectedIcon: Icons.menu_book,
