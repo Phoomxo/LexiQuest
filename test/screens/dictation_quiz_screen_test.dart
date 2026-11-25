@@ -154,9 +154,26 @@ void main() {
     await _openWord(tester, VoiceUseCases(voice));
     expect(voice.spokenRequests, isEmpty);
     expect(find.text('station'), findsNothing);
+    expect(find.text('ปกติ'), findsOneWidget);
+    final speed = find.widgetWithText(Badge, 'ปกติ');
+    final audioCard = find.ancestor(of: speed, matching: find.byType(Card));
+    expect(
+      tester.getTopRight(audioCard).dx - tester.getTopRight(speed).dx,
+      lessThanOrEqualTo(20),
+    );
+    final header = find.ancestor(
+      of: find.text('ฟังเสียงแล้วสะกดคำศัพท์'),
+      matching: find.byType(Card),
+    );
+    final lead = find.text('ลองฟัง แล้วพิมพ์คำที่ได้ยิน');
+    expect(
+      tester.getTopLeft(lead).dy - tester.getBottomRight(header).dy,
+      greaterThanOrEqualTo(12),
+    );
 
     await _tap(tester, 'ฟังด้วยความเร็วปกติ');
     await _tap(tester, 'ฟังช้าลง');
+    expect(find.text('0.75x'), findsOneWidget);
     expect(find.text('ความเร็ว 0.75 เท่า'), findsOneWidget);
     expect(voice.spokenRequests.map((request) => request.text), [
       'station',

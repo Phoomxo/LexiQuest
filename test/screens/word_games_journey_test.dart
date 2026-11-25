@@ -28,6 +28,62 @@ import 'package:vocab_learning_app/services/guest_session_service.dart';
 const _categoryName = 'ชุดการเดินทาง';
 
 void main() {
+  testWidgets('compact sentence actions stay above the gesture area', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    try {
+      await tester.runAsync(
+        () =>
+            (FontLoader('NotoSansThai')..addFont(
+                  rootBundle.load('assets/fonts/NotoSansThai-Variable.ttf'),
+                ))
+                .load(),
+      );
+      await fixture.openHome(
+        tester,
+        size: const Size(320, 640),
+        textScaler: TextScaler.noScaling,
+      );
+      await _openGames(tester);
+      await _openGame(tester, 'เรียงประโยค');
+
+      final check = find.widgetWithText(FilledButton, 'ตรวจคำตอบ');
+      final reset = find.text('เริ่มใหม่');
+      final hint = find.textContaining('คำใบ้โครงสร้างประโยค');
+      expect(hint.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomRight(hint).dy,
+        lessThan(tester.getTopLeft(check).dy),
+      );
+      expect(check.hitTestable(), findsOneWidget);
+      expect(tester.getBottomRight(check).dy, lessThanOrEqualTo(616));
+      expect(tester.widget<FilledButton>(check).onPressed, isNull);
+      final checkPosition = tester.getTopLeft(check);
+
+      await _tapTile(tester, 'I');
+      expect(reset.hitTestable(), findsOneWidget);
+      await tester.tap(reset);
+      await tester.pump();
+      expect(find.text('เลือกคำจากด้านล่าง'), findsOneWidget);
+      for (final token in ['I', 'have', 'a', 'ticket.']) {
+        await _tapTile(tester, token);
+      }
+      expect(check.hitTestable(), findsOneWidget);
+      expect(
+        (tester.getTopLeft(check) - checkPosition).distance,
+        lessThan(0.1),
+      );
+      await tester.tap(check);
+      await _wait(tester, find.text('เรียงได้ถูกต้อง'));
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fixture.close(tester);
+    }
+  });
+
   testWidgets('secondary practice tile opens the durable sentence screen', (
     tester,
   ) async {
@@ -491,9 +547,11 @@ final class _Fixture {
     String spelling = 'ticket',
     String meaning = 'ตั๋ว',
     bool includePlatform = false,
+    Size size = const Size(390, 844),
+    TextScaler textScaler = const TextScaler.linear(2),
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.runAsync(() async {
@@ -524,9 +582,7 @@ final class _Fixture {
         dependencies: dependencies,
         child: MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(2)),
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
             child: child!,
           ),
           home: const ChooseModeScreen(),

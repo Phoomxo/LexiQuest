@@ -30,9 +30,11 @@ void main() {
       final fakeVoice = FakeVoiceProvider();
       tester.view
         ..physicalSize = const Size(320, 640)
-        ..devicePixelRatio = 1;
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 24, bottom: 24);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -52,6 +54,13 @@ void main() {
 
       expect(find.text('เรียงประโยคภาษาอังกฤษ'), findsOneWidget);
       expect(fakeVoice.spokenRequests.length, 1);
+      final check = find.widgetWithText(FilledButton, 'ตรวจประโยค');
+      final reset = find.widgetWithText(OutlinedButton, 'เริ่มใหม่');
+      expect(check.hitTestable(), findsOneWidget);
+      expect(reset.hitTestable(), findsOneWidget);
+      expect(tester.getBottomRight(check).dy, lessThanOrEqualTo(616));
+      expect(tester.getBottomRight(reset).dy, lessThanOrEqualTo(616));
+      final checkPosition = tester.getTopLeft(check);
       Future<void> tap(String label) async {
         final target = find.text(label);
         if (target.evaluate().isEmpty) {
@@ -68,7 +77,9 @@ void main() {
       await tap('cat');
       await tap('is');
       await tap('sleeping');
-      await tap('ตรวจประโยค');
+      expect(tester.getTopLeft(check), checkPosition);
+      await tester.tap(check.hitTestable());
+      await tester.pumpAndSettle();
       final result = find.text('ถูกต้อง! (Great job)');
       await tester.scrollUntilVisible(result, 120);
       expect(result, findsOneWidget);

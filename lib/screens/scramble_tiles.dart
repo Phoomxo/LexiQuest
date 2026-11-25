@@ -11,6 +11,7 @@ class ScrambleTiles extends StatelessWidget {
     required List<int> order,
     this.onChanged,
     this.onCheck,
+    this.showActions = true,
   }) : assert(question.kind.isScramble),
        assert(
          order.every(
@@ -24,6 +25,7 @@ class ScrambleTiles extends StatelessWidget {
   final List<int> order;
   final ValueChanged<List<int>>? onChanged;
   final VoidCallback? onCheck;
+  final bool showActions;
 
   void _change(Iterable<int> indices) {
     onChanged?.call(List.unmodifiable(indices));
@@ -64,8 +66,23 @@ class ScrambleTiles extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('$unitที่เรียงไว้', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: 8,
+                children: [
+                  Text('$unitที่เรียงไว้', style: theme.textTheme.titleSmall),
+                  TextButton.icon(
+                    onPressed: canUndo
+                        ? () => _change(order.take(order.length - 1))
+                        : null,
+                    icon: const Icon(Icons.undo),
+                    label: Text(
+                      isSentence ? 'เอาคำล่าสุดออก' : 'เอาตัวล่าสุดออก',
+                    ),
+                  ),
+                ],
+              ),
               if (order.isEmpty)
                 Text('เลือก$unitจากด้านล่าง')
               else
@@ -91,23 +108,11 @@ class ScrambleTiles extends StatelessWidget {
                       ),
                   ],
                 ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton.icon(
-                  onPressed: canUndo
-                      ? () => _change(order.take(order.length - 1))
-                      : null,
-                  icon: const Icon(Icons.undo),
-                  label: Text(
-                    isSentence ? 'เอาคำล่าสุดออก' : 'เอาตัวล่าสุดออก',
-                  ),
-                ),
-              ),
             ],
           ),
         ),
         if (!complete) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text('$unitที่เหลือ', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           Wrap(
@@ -135,25 +140,44 @@ class ScrambleTiles extends StatelessWidget {
             sentence: question.correctAnswer,
             targetWord: question.word,
           ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton(
-              onPressed: complete && canEdit ? onCheck : null,
-              style: FilledButton.styleFrom(backgroundColor: M3Theme.primary),
-              child: const Text('ตรวจคำตอบ'),
-            ),
-            TextButton(
-              onPressed: canUndo ? () => _change(const []) : null,
-              child: const Text('เริ่มใหม่'),
-            ),
-          ],
-        ),
+        if (showActions) ...[
+          const SizedBox(height: 16),
+          ScrambleActions(
+            onCheck: complete && canEdit ? onCheck : null,
+            onReset: canUndo ? () => _change(const []) : null,
+          ),
+        ],
       ],
     );
   }
+}
+
+class ScrambleActions extends StatelessWidget {
+  const ScrambleActions({super.key, this.onCheck, this.onReset});
+
+  final VoidCallback? onCheck;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      FilledButton(
+        onPressed: onCheck,
+        style: FilledButton.styleFrom(
+          backgroundColor: M3Theme.primary,
+          minimumSize: const Size(48, 48),
+        ),
+        child: const Text('ตรวจคำตอบ'),
+      ),
+      TextButton(
+        onPressed: onReset,
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        child: const Text('เริ่มใหม่'),
+      ),
+    ],
+  );
 }
 
 class ScrambleRack extends StatelessWidget {
@@ -236,10 +260,10 @@ class SentenceStructureHint extends StatelessWidget {
       if (lastMark != null) 'สังเกตชิ้นคำที่ลงท้ายด้วย $lastMark',
     ].join(' · ');
     return Card(
-      margin: const EdgeInsets.only(top: 12),
+      margin: const EdgeInsets.only(top: 8),
       color: Theme.of(context).colorScheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Text(
           'คำใบ้โครงสร้างประโยค\n$hint',
           style: const TextStyle(color: M3Theme.momentumInk),

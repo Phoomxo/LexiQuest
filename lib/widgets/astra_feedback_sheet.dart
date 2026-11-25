@@ -283,21 +283,52 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
               const SizedBox(height: 12),
               _DiagnosisNotes(sheet: sheet),
               const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (sheet.onOpenClinic != null)
-                    OutlinedButton(
-                      onPressed: () => Navigator.pop(sheetContext, true),
-                      child: const Text('ส่งเข้าคลินิกซ่อม'),
-                    ),
-                  FilledButton(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const minimumSize = Size(0, 48);
+                  const padding = EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 12,
+                  );
+                  final resume = FilledButton(
                     onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('กลับไปฝึกต่อ'),
-                  ),
-                ],
+                    style: FilledButton.styleFrom(
+                      minimumSize: minimumSize,
+                      padding: padding,
+                    ),
+                    child: const Text(
+                      'กลับไปฝึกต่อ',
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                  if (sheet.onOpenClinic == null) return resume;
+
+                  final clinic = OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: minimumSize,
+                      padding: padding,
+                    ),
+                    child: const Text(
+                      'ส่งเข้าคลินิกซ่อม',
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                  if (constraints.maxWidth >= 260 &&
+                      MediaQuery.textScalerOf(context).scale(1) < 1.6) {
+                    return Row(
+                      children: [
+                        Expanded(child: clinic),
+                        const SizedBox(width: 8),
+                        Expanded(child: resume),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [clinic, const SizedBox(height: 8), resume],
+                  );
+                },
               ),
             ],
           ),

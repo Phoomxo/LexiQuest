@@ -155,6 +155,22 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
         title: M3Theme.appBarTitle(context, 'เรียงประโยคภาษาอังกฤษ'),
         centerTitle: true,
       ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            OutlinedButton(onPressed: _reset, child: const Text('เริ่มใหม่')),
+            FilledButton(
+              onPressed: _userSelection.isNotEmpty ? _checkSentence : null,
+              style: FilledButton.styleFrom(backgroundColor: M3Theme.primary),
+              child: const Text('ตรวจประโยค'),
+            ),
+          ],
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20.0),
         children: [
@@ -210,7 +226,7 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
               ],
             ),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -226,22 +242,6 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
             }),
           ),
           SentenceStructureHint(sentence: widget.targetSentence),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(onPressed: _reset, child: const Text('เริ่มใหม่')),
-              FilledButton(
-                onPressed: _userSelection.isNotEmpty ? _checkSentence : null,
-                style: FilledButton.styleFrom(backgroundColor: M3Theme.primary),
-                child: const Text(
-                  'ตรวจประโยค',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
           if (_isCorrect != null) ...[
             const SizedBox(height: 16),
             Text(
@@ -255,7 +255,6 @@ class _SentenceScrambleScreenState extends State<_SentencePreview> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
         ],
       ),
     );

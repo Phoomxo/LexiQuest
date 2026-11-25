@@ -1164,9 +1164,13 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final isSentence = question.kind == QuizPromptKind.sentenceScramble;
     final settings = _round?.plan.settings;
     final answerOwnerId = _ownerId;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+    final canEditScramble =
+        isScramble && !_answered && !_saving && _attemptId == null;
+    Widget buildContent() {
+      return SingleChildScrollView(
+        padding: isScramble
+            ? const EdgeInsets.fromLTRB(16, 8, 16, 8)
+            : const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1175,7 +1179,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 widget.categoryName!,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: isScramble ? 8 : 12),
             ],
             Text(
               'คำถาม ${_index + 1} จาก ${session.questions.length}',
@@ -1212,7 +1216,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 value: (_index + 1) / session.questions.length,
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: isScramble ? 12 : 24),
             Text(switch (question.kind) {
               QuizPromptKind.meaningChoice => 'เลือกคำแปลที่ตรงกับคำศัพท์',
               QuizPromptKind.spellingChoice => 'เลือกคำอังกฤษที่ตรงกับความหมาย',
@@ -1225,7 +1229,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               QuizPromptKind.wordScramble => 'เรียงตัวอักษรให้ตรงกับความหมาย',
               QuizPromptKind.sentenceScramble => 'เรียงคำให้ตรงกับความหมาย',
             }),
-            const SizedBox(height: 12),
+            SizedBox(height: isScramble ? 8 : 12),
             if (selectBeforeChecking && !_answered)
               _buildClozePrompt(context, question)
             else
@@ -1235,14 +1239,14 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
             if (isScramble) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               ScrambleTiles(
                 question: question,
                 order: _scrambleOrder,
-                onChanged: _answered || _saving || _attemptId != null
-                    ? null
-                    : (order) => setState(() => _scrambleOrder = order),
-                onCheck: () => _record(question, null),
+                onChanged: canEditScramble
+                    ? (order) => setState(() => _scrambleOrder = order)
+                    : null,
+                showActions: false,
               ),
             ],
             if (isCloze &&
@@ -1314,7 +1318,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                   child: const Text('เฉลยคำตอบ'),
                 ),
             ],
-            const SizedBox(height: 24),
+            if (!isScramble || _answered) const SizedBox(height: 24),
             if (selectBeforeChecking && !_answered) ...[
               Wrap(
                 alignment: WrapAlignment.center,
@@ -1351,7 +1355,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                   ),
                 );
               }),
-            const SizedBox(height: 16),
+            if (!isScramble || _answered) const SizedBox(height: 16),
             if (_saving)
               const LinearProgressIndicator(semanticsLabel: 'กำลังบันทึกคำตอบ'),
             if (_answerSaveFailed)
@@ -1509,7 +1513,35 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               ),
           ],
         ),
-      ),
+      );
+    }
+
+    final questionContent = buildContent();
+    return SafeArea(
+      child: isScramble
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: questionContent),
+                if (!_answered)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: ScrambleActions(
+                      onCheck:
+                          canEditScramble &&
+                              question.scrambleTokens.isNotEmpty &&
+                              _scrambleOrder.length ==
+                                  question.scrambleTokens.length
+                          ? () => _record(question, null)
+                          : null,
+                      onReset: canEditScramble && _scrambleOrder.isNotEmpty
+                          ? () => setState(() => _scrambleOrder = const [])
+                          : null,
+                    ),
+                  ),
+              ],
+            )
+          : questionContent,
     );
   }
 

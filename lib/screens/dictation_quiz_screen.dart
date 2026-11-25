@@ -290,16 +290,21 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
               Expanded(
                 child: ListView(
                   key: ValueKey(_step),
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   children: [
                     Card(
                       child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        horizontalTitleGap: 12,
                         leading: const Icon(Icons.headphones_outlined),
                         title: const Text('ฟังเสียงแล้วสะกดคำศัพท์'),
                         subtitle: Text(widget.categoryName ?? 'Dictation'),
                         trailing: const Text('1/1'),
                       ),
                     ),
+                    const SizedBox(height: 12),
                     ..._stepContent(context),
                     if (_lastPractice != null)
                       FutureBuilder<ArcadeResult?>(
@@ -307,10 +312,13 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
                         builder: (context, snapshot) {
                           final previous = snapshot.data;
                           if (previous == null) return const SizedBox.shrink();
-                          return Text(
-                            previous.game == ArcadeGame.dictationWithHelp
-                                ? 'รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'
-                                : 'รอบล่าสุดของคำนี้ · ฝึกจบโดยไม่ใช้ตัวช่วย',
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              previous.game == ArcadeGame.dictationWithHelp
+                                  ? 'รอบล่าสุดของคำนี้ · ฝึกจบโดยใช้ตัวช่วย'
+                                  : 'รอบล่าสุดของคำนี้ · ฝึกจบโดยไม่ใช้ตัวช่วย',
+                            ),
                           );
                         },
                       ),
@@ -343,7 +351,10 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
     switch (_step) {
       case _Step.listen:
         return [
-          const Text('ลองฟัง แล้วพิมพ์คำที่ได้ยิน'),
+          Text(
+            'ลองฟัง แล้วพิมพ์คำที่ได้ยิน',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
           const SizedBox(height: 12),
           ..._audioButtons(),
           _wordClue(),
@@ -413,6 +424,7 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const ExcludeSemantics(
                   child: Icon(
@@ -421,13 +433,28 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
                     size: 36,
                   ),
                 ),
-                const Spacer(),
-                Text(_requestedSpeed == .75 ? '0.75x' : 'ปกติ'),
+                Flexible(
+                  child: Badge(
+                    backgroundColor:
+                        M3Theme.porcelainTheme.colorScheme.secondaryContainer,
+                    textColor:
+                        M3Theme.porcelainTheme.colorScheme.onSecondaryContainer,
+                    textStyle: M3Theme.porcelainTheme.textTheme.labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                    largeSize: 24,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    label: Text(_requestedSpeed == .75 ? '0.75x' : 'ปกติ'),
+                  ),
+                ),
               ],
             ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
-              runSpacing: 4,
+              runSpacing: 8,
               children: [
                 FilledButton.tonalIcon(
                   onPressed: _speed == null ? () => _play(1) : null,
@@ -463,6 +490,7 @@ class _DictationQuizScreenState extends State<DictationQuizScreen> {
   ];
 
   Widget _wordClue() => Card(
+    margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
     color: M3Theme.porcelainTheme.colorScheme.surfaceContainerLow,
     child: Padding(
       padding: const EdgeInsets.all(12),

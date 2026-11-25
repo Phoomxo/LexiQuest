@@ -1030,6 +1030,7 @@ void main() {
     testWidgets('scanner result actions remain reachable at 2x on $size', (
       tester,
     ) async {
+      const gestureInset = 24.0;
       final scanner = _FakeScanner();
       final prepared = Completer<void>();
       final voice = _FakeVoice()..pendingPreparation = prepared;
@@ -1038,17 +1039,22 @@ void main() {
       });
       tester.view
         ..physicalSize = size
-        ..devicePixelRatio = 1;
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(bottom: gestureInset);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(
         MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-            child: ObjectScannerScreen(
-              scanner: scanner,
-              voice: VoiceUseCases(voice),
-            ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: ObjectScannerScreen(
+            scanner: scanner,
+            voice: VoiceUseCases(voice),
           ),
         ),
       );
@@ -1057,6 +1063,10 @@ void main() {
         const ValueKey('object-scanner-capture-button'),
       );
       expect(capture.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomRight(capture).dy,
+        lessThanOrEqualTo(size.height - gestureInset),
+      );
       await tester.tap(capture);
       await tester.pumpAndSettle();
       expect(voice.preparations.single.text, 'apple');
@@ -1064,7 +1074,10 @@ void main() {
       expect(voice.requests, isEmpty);
       final save = find.widgetWithText(FilledButton, 'เพิ่มเข้าคลัง');
       expect(save.hitTestable(), findsOneWidget);
-      expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(size.height));
+      expect(
+        tester.getBottomRight(save).dy,
+        lessThanOrEqualTo(size.height - gestureInset),
+      );
 
       expect(find.text('ฟังเสียง'), findsOneWidget);
       final speak = find.widgetWithText(OutlinedButton, 'ฟังเสียง');
