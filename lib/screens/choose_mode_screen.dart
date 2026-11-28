@@ -265,6 +265,13 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
     final body = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(color: const Color(0xFFE8EBFA));
+    final stackHeroActions =
+        MediaQuery.sizeOf(context).width < 360 &&
+        MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final brand = Text(
+      'LEXIQUEST · DASHBOARD',
+      style: body?.copyWith(fontWeight: FontWeight.w800, letterSpacing: .6),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: M3Theme.primary,
@@ -280,44 +287,45 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Flex(
+              direction: stackHeroActions ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: stackHeroActions
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'LEXIQUEST · DASHBOARD',
-                    style: body?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: .6,
-                    ),
-                  ),
-                ),
-                if (canMastery)
-                  IconButton(
-                    color: Colors.white,
-                    tooltip: 'ภาพรวมการเรียน',
-                    onPressed: () => _push(
-                      context,
-                      MasteryDashboardScreen(
-                        loader: widget.loader,
-                        featureRegistry: _features,
+                if (stackHeroActions) brand else Expanded(child: brand),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (canMastery)
+                      IconButton(
+                        color: Colors.white,
+                        tooltip: 'ภาพรวมการเรียน',
+                        onPressed: () => _push(
+                          context,
+                          MasteryDashboardScreen(
+                            loader: widget.loader,
+                            featureRegistry: _features,
+                          ),
+                        ),
+                        icon: const Icon(Icons.insights_outlined),
                       ),
+                    IconButton(
+                      color: Colors.white,
+                      tooltip: 'ตั้งค่า',
+                      onPressed: () => _push(context, const SettingScreen()),
+                      icon: const Icon(Icons.settings_outlined),
                     ),
-                    icon: const Icon(Icons.insights_outlined),
-                  ),
-                IconButton(
-                  color: Colors.white,
-                  tooltip: 'ตั้งค่า',
-                  onPressed: () => _push(context, const SettingScreen()),
-                  icon: const Icon(Icons.settings_outlined),
+                    if (widget.onOpenMenu case final open?)
+                      IconButton(
+                        key: const ValueKey<String>('shell-drawer-button'),
+                        color: Colors.white,
+                        tooltip: 'เปิดเมนูเพิ่มเติม',
+                        onPressed: open,
+                        icon: const Icon(Icons.menu),
+                      ),
+                  ],
                 ),
-                if (widget.onOpenMenu case final open?)
-                  IconButton(
-                    key: const ValueKey<String>('shell-drawer-button'),
-                    color: Colors.white,
-                    tooltip: 'เปิดเมนูเพิ่มเติม',
-                    onPressed: open,
-                    icon: const Icon(Icons.menu),
-                  ),
               ],
             ),
             Semantics(

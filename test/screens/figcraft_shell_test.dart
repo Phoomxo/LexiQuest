@@ -119,6 +119,16 @@ void main() {
 
       final action = find.byKey(const ValueKey('learning-next-action'));
       await _pumpUntil(tester, action);
+      if (size.width < 360) {
+        final brand = find.text('LEXIQUEST · DASHBOARD');
+        final settings = find.byTooltip('ตั้งค่า');
+        expect(tester.getSize(brand).width, greaterThanOrEqualTo(200));
+        expect(
+          tester.getBottomLeft(brand).dy,
+          lessThanOrEqualTo(tester.getTopLeft(settings).dy),
+        );
+        expect(settings.hitTestable(), findsOneWidget);
+      }
       final initial = tester.getRect(action);
       expect(initial.height, greaterThanOrEqualTo(48));
       expect(
