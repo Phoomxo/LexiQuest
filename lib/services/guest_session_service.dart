@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../features/identity/application/upgrade_guest_owner.dart';
 import '../features/identity/domain/local_owner_repository.dart';
+import '../runtime/firebase_runtime.dart';
 
 enum GuestSessionFailure {
   firebaseUnavailable,
@@ -68,7 +69,7 @@ final class FirebaseAnonymousAuthGateway implements AnonymousAuthGateway {
 
   @override
   Future<String?> signInAnonymously() async {
-    final credential = await FirebaseAuth.instance.signInAnonymously();
+    final credential = await runtimeFirebaseAuth.signInAnonymously();
     return credential.user?.uid;
   }
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -11,12 +10,14 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import 'package:uuid/uuid.dart';
 import 'package:timezone/data/latest_all.dart' as timezone_data;
 
 import '../config/app_config.dart';
 import '../data/local/app_database.dart';
+import '../data/local/shared_preferences_account_deletion_journal.dart';
 import '../features/feline/application/feline_care_use_cases.dart';
 import '../features/feline/data/drift_feline_care_repository.dart';
 import '../firebase_options.dart';
@@ -24,6 +25,12 @@ import '../features/account/application/account_use_cases.dart';
 import '../features/account/data/firebase_account_gateway.dart';
 import '../features/account/data/google_sign_in_credential_source.dart';
 import '../features/account/domain/account_contracts.dart';
+import '../features/account_deletion/application/account_deletion_use_cases.dart';
+import '../features/account_deletion/data/drift_account_snapshot.dart';
+import '../features/account_deletion/data/drift_full_account_exporter.dart';
+import '../features/account_deletion/data/drift_local_account_deletion_gateway.dart';
+import '../features/account_deletion/data/firebase_account_deletion_authentication.dart';
+import '../features/account_deletion/data/http_privileged_account_deletion_gateway.dart';
 import '../features/consent/application/research_consent_use_cases.dart';
 import '../features/consent/data/drift_research_consent_repository.dart';
 import '../features/device_model/application/device_model_use_cases.dart';
@@ -86,6 +93,7 @@ import 'app_dependencies.dart';
 import 'app_runtime_status.dart';
 import 'field_feature_registry.dart';
 import 'field_feature.dart';
+import 'firebase_runtime.dart';
 import 'registries/feature_registry.dart';
 import 'supabase_client_config.dart';
 
@@ -114,6 +122,9 @@ const _productionGoogleSignInEnabled = bool.fromEnvironment(
   'LEXIQUEST_GOOGLE_SIGN_IN_ENABLED',
   defaultValue: true,
 );
+const _accountDeletionEnabled = bool.fromEnvironment(
+  'LEXIQUEST_ACCOUNT_DELETION_ENABLED',
+);
 
 /// Selects the Android App Check provider based on the `debugMode` flag.
 ///
@@ -133,6 +144,10 @@ AndroidAppCheckProvider resolveAndroidAppCheckProvider({
 bool _productionSupabaseInitialized = false;
 
 Future<void> _initializeFirebaseProduction() async {
+  if (useFirebaseEmulatorsForBuild) {
+    await initializeFirebaseEmulators();
+    return;
+  }
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -168,6 +183,7 @@ final class AppBootstrap {
     this.syncGatewayFactory,
     this.accountGatewayFactory,
     this.cloudSyncEnabled = true,
+    this.accountDeletionEnabled = false,
     this.readGeminiSession,
     this.watchGeminiSessions,
     this.geminiSettingsStoreFactory,
@@ -191,20 +207,21 @@ final class AppBootstrap {
       createDatabase: AppDatabase.production,
       bindGuestOwnership: true,
       syncGatewayFactory: () => FirestoreSyncGateway(
-        firestore: FirebaseFirestore.instance,
-        auth: FirebaseAuth.instance,
+        firestore: runtimeFirestore,
+        auth: runtimeFirebaseAuth,
       ),
       accountGatewayFactory: () => FirebaseAccountGateway(
-        FirebaseAuth.instance,
-        google: _productionGoogleSignInEnabled
+        runtimeFirebaseAuth,
+        google: _productionGoogleSignInEnabled && !useFirebaseEmulatorsForBuild
             ? GoogleSignInCredentialSource.production()
             : null,
       ),
       cloudSyncEnabled: cloudSyncEnabledForBuild,
+      accountDeletionEnabled: _accountDeletionEnabled,
       readGeminiSession: () =>
-          _geminiAuthSession(FirebaseAuth.instance.currentUser),
+          _geminiAuthSession(runtimeFirebaseAuth.currentUser),
       watchGeminiSessions: () =>
-          FirebaseAuth.instance.userChanges().map(_geminiAuthSession),
+          runtimeFirebaseAuth.userChanges().map(_geminiAuthSession),
       researchAuthorizer: researchAuthorizer,
       enableAndroidStudyReminders: Platform.isAndroid,
     );
@@ -219,6 +236,7 @@ final class AppBootstrap {
   final SyncGatewayFactory? syncGatewayFactory;
   final AccountGatewayFactory? accountGatewayFactory;
   final bool cloudSyncEnabled;
+  final bool accountDeletionEnabled;
   final AccountSession? Function()? readGeminiSession;
   final Stream<AccountSession?> Function()? watchGeminiSessions;
   final GeminiSettingsStore Function()? geminiSettingsStoreFactory;
@@ -482,6 +500,18 @@ final class AppBootstrap {
       PluginSpeechRecognitionGateway(),
     );
     final geminiHttpClient = http.Client();
+    final geminiStore =
+        geminiSettingsStoreFactory?.call() ??
+        SecureGeminiSettingsStore.production();
+    final accountDeletion = await _configureAccountDeletion(
+      config: config,
+      account: account,
+      database: database,
+      owners: localOwners,
+      exportStore: exportStore,
+      geminiStore: geminiStore,
+      client: geminiHttpClient,
+    );
     final geminiOwnerQuery = database.select(database.localOwners)
       ..where((row) => row.isActive.equals(true));
     LocalOwner? geminiOwner = await geminiOwnerQuery.getSingleOrNull();
@@ -507,9 +537,7 @@ final class AppBootstrap {
     }
 
     final geminiTutor = GeminiTutorUseCases(
-      store:
-          geminiSettingsStoreFactory?.call() ??
-          SecureGeminiSettingsStore.production(),
+      store: geminiStore,
       gateway:
           geminiGatewayFactory?.call() ??
           GeminiRestGateway(client: geminiHttpClient),
@@ -627,6 +655,7 @@ final class AppBootstrap {
       studyReminders: reminders,
       deviceModels: deviceModels,
       account: account,
+      accountDeletion: accountDeletion,
       researchConsent: researchConsent,
       geminiTutor: geminiTutor,
       objectScanner: objectScanner,
@@ -648,6 +677,77 @@ final class AppBootstrap {
         modelByteSource.close();
         await database.close();
       },
+    );
+  }
+
+  Future<AccountDeletionUseCases?> _configureAccountDeletion({
+    required AppConfig? config,
+    required AccountUseCases? account,
+    required AppDatabase database,
+    required DriftLocalOwnerRepository owners,
+    required FileSelectorExportStore exportStore,
+    required GeminiSettingsStore geminiStore,
+    required http.Client client,
+  }) async {
+    if (!accountDeletionEnabled ||
+        config == null ||
+        account == null ||
+        geminiStore is! SecureGeminiSettingsStore) {
+      return null;
+    }
+
+    final SharedPreferences preferences;
+    final FirebaseAuth auth;
+    try {
+      preferences = await SharedPreferences.getInstance();
+      auth = runtimeFirebaseAuth;
+    } on Object {
+      return null;
+    }
+    final authentication = FirebaseAccountDeletionAuthentication(auth);
+    DateTime nowUtc() => DateTime.now().toUtc();
+
+    return AccountDeletionUseCases(
+      enabled: true,
+      owners: owners,
+      currentSession: () => account.currentSession,
+      exporter: DriftFullAccountExporter(
+        owners: owners,
+        snapshots: DriftAccountSnapshotBuilder(database, nowUtc: nowUtc),
+        store: exportStore,
+        nowUtc: nowUtc,
+      ),
+      reauthenticator: authentication,
+      cloud: HttpPrivilegedAccountDeletionGateway(
+        client: client,
+        baseUri: config.aiApiBaseUri,
+        idToken: authentication.readToken,
+      ),
+      local: DriftLocalAccountDeletionGateway(
+        database,
+        nowUtc: nowUtc,
+        purgeOwnerSecret: ({required ownerId, required firebaseUid}) async {
+          await geminiStore.delete(
+            GeminiScope(
+              ownerId: ownerId,
+              firebaseUid: firebaseUid,
+              isAnonymous: false,
+            ),
+          );
+          await geminiStore.delete(
+            GeminiScope(
+              ownerId: ownerId,
+              firebaseUid: firebaseUid,
+              isAnonymous: true,
+            ),
+          );
+          await geminiStore.delete(
+            GeminiScope(ownerId: ownerId, firebaseUid: null, isAnonymous: true),
+          );
+        },
+      ),
+      journal: SharedPreferencesAccountDeletionJournal(preferences),
+      nowUtc: nowUtc,
     );
   }
 

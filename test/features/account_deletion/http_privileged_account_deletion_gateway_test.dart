@@ -26,7 +26,11 @@ void main() {
         );
       }),
       baseUri: Uri.parse('https://api.example.test/'),
-      idToken: () async => 'synthetic-token',
+      idToken: (uid, {required forceRefresh}) async {
+        expect(uid, 'uid-1');
+        expect(forceRefresh, isFalse);
+        return 'synthetic-token';
+      },
     );
 
     final receipt = await gateway.deleteRecursively(
@@ -57,7 +61,7 @@ void main() {
     final noToken = HttpPrivilegedAccountDeletionGateway(
       client: MockClient((_) async => http.Response('{}', 200)),
       baseUri: Uri.parse('https://api.example.test/'),
-      idToken: () async => null,
+      idToken: (_, {required forceRefresh}) async => null,
     );
     await expectLater(
       _delete(noToken, now),
@@ -73,7 +77,7 @@ void main() {
     final malformed = HttpPrivilegedAccountDeletionGateway(
       client: MockClient((_) async => http.Response('{}', 200)),
       baseUri: Uri.parse('https://api.example.test/'),
-      idToken: () async => 'synthetic-token',
+      idToken: (_, {required forceRefresh}) async => 'synthetic-token',
     );
     await expectLater(
       _delete(malformed, now),
@@ -88,12 +92,55 @@ void main() {
   });
 
   test(
+    'retries a rejected token once with the original deletion key',
+    () async {
+      final requests = <http.Request>[];
+      final refreshRequests = <bool>[];
+      final gateway = HttpPrivilegedAccountDeletionGateway(
+        client: MockClient((request) async {
+          requests.add(request);
+          if (requests.length == 1) return http.Response('{}', 401);
+          return http.Response(
+            jsonEncode({
+              'receiptId': 'receipt-1',
+              'ownerId': 'owner-1',
+              'firebaseUid': 'uid-1',
+              'idempotencyKey': 'delete:synthetic-operation',
+              'completedAtUtc': now.toIso8601String(),
+            }),
+            200,
+          );
+        }),
+        baseUri: Uri.parse('https://api.example.test/'),
+        idToken: (uid, {required forceRefresh}) async {
+          expect(uid, 'uid-1');
+          refreshRequests.add(forceRefresh);
+          return 'synthetic-token-${refreshRequests.length}';
+        },
+      );
+
+      final receipt = await _delete(gateway, now);
+
+      expect(receipt.receiptId, 'receipt-1');
+      expect(refreshRequests, [false, true]);
+      expect(requests, hasLength(2));
+      expect(requests.first.body, requests.last.body);
+      expect(requests.first.headers['idempotency-key'], receipt.idempotencyKey);
+      expect(requests.last.headers['idempotency-key'], receipt.idempotencyKey);
+      expect(
+        requests.last.headers['authorization'],
+        'Bearer synthetic-token-2',
+      );
+    },
+  );
+
+  test(
     'classifies a network failure as retryable cloud deletion failure',
     () async {
       final gateway = HttpPrivilegedAccountDeletionGateway(
         client: MockClient((_) async => throw http.ClientException('offline')),
         baseUri: Uri.parse('https://api.example.test/'),
-        idToken: () async => 'synthetic-token',
+        idToken: (_, {required forceRefresh}) async => 'synthetic-token',
       );
 
       await expectLater(

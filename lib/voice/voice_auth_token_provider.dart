@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../runtime/firebase_runtime.dart';
 import 'voice_models.dart';
 
 /// Boundary for acquiring a Firebase ID token for OmniVoice requests.
@@ -15,7 +16,7 @@ abstract interface class FirebaseTokenReader {
 /// Production token reader backed by an injected-or-default [FirebaseAuth].
 final class FirebaseAuthTokenReader implements FirebaseTokenReader {
   FirebaseAuthTokenReader({FirebaseAuth? firebaseAuth})
-    : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+    : _firebaseAuth = firebaseAuth ?? runtimeFirebaseAuth;
 
   final FirebaseAuth _firebaseAuth;
 
