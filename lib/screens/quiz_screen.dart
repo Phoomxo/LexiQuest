@@ -922,145 +922,170 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             clipBehavior: Clip.antiAlias,
             builder: (context) => SafeArea(
               top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 42,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: M3Theme.border,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 42,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 16),
+                              decoration: BoxDecoration(
+                                color: M3Theme.border,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'ตั้งค่าก่อนฝึก',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          if (widget.categoryName case final name?) Text(name),
+                          const SizedBox(height: 16),
+                          const Text('จำนวนคำ'),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              for (final option in const [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5,
+                                6,
+                                7,
+                                8,
+                                9,
+                                10,
+                                20,
+                              ])
+                                ChoiceChip(
+                                  label: Text('$option คำ'),
+                                  selected: count == option,
+                                  showCheckmark: false,
+                                  padding: EdgeInsets.zero,
+                                  labelPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  labelStyle: count == option
+                                      ? const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        )
+                                      : null,
+                                  onSelected: (_) =>
+                                      setState(() => _questionCount = option),
+                                ),
+                            ],
+                          ),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              available == 0
+                                  ? 'รอบนี้ยังไม่มีความหมายอื่นให้เลือก'
+                                  : count > available
+                                  ? 'คำไม่พอสำหรับรอบนี้ เลือกได้สูงสุด $available คำ'
+                                  : 'ฝึกได้ $available คำ',
+                            ),
+                          ),
+                          if (available == 0 &&
+                              _wordIds == null &&
+                              _features.isVisible(FieldFeature.vocabulary) &&
+                              _dependencies?.vocabulary != null)
+                            OutlinedButton.icon(
+                              key: const ValueKey('quiz-add-word'),
+                              onPressed: _addingWords ? null : _addWords,
+                              icon: const Icon(Icons.add),
+                              label: const Text('เพิ่มคำในชุดนี้'),
+                            ),
+                          const SizedBox(height: 16),
+                          const Text('วิธีรับโจทย์'),
+                          _setupChoice(
+                            'ฝึกแบบอ่านเอง',
+                            !_listenAndRead,
+                            () => setState(() => _listenAndRead = false),
+                          ),
+                          _setupChoice(
+                            'ฟังและอ่าน',
+                            _listenAndRead,
+                            () => setState(() => _listenAndRead = true),
+                          ),
+                          if (_listenAndRead)
+                            const Text('ใช้เสียงจากระบบเมื่อกดฟังคำนี้'),
+                          const SizedBox(height: 12),
+                          const Text('จังหวะฝึก'),
+                          _setupChoice(
+                            'ฝึกตามจังหวะของฉัน',
+                            !_fiveMinuteGuide,
+                            () => setState(() => _fiveMinuteGuide = false),
+                          ),
+                          _setupChoice(
+                            'ใช้เวลาเป็นแนวทาง',
+                            _fiveMinuteGuide,
+                            () => setState(() => _fiveMinuteGuide = true),
+                          ),
+                          if (_fiveMinuteGuide)
+                            const Text(
+                              '5 นาทีจากเริ่มรอบ · ครบเวลาแล้วยังตอบต่อได้',
+                            ),
+                          Card(
+                            margin: const EdgeInsets.only(top: 12),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.secondaryContainer,
+                            child: SwitchListTile(
+                              title: const Text('วิเคราะห์คำตอบที่สับสน'),
+                              subtitle: const Text(
+                                'เปิดคำอธิบาย L1 อัตโนมัติเมื่อตอบผิด',
+                              ),
+                              activeThumbColor: M3Theme.mastery,
+                              value: _showL1Diagnosis,
+                              onChanged: (value) =>
+                                  setState(() => _showL1Diagnosis = value),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      'ตั้งค่าก่อนฝึก',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    if (widget.categoryName case final name?) Text(name),
-                    const SizedBox(height: 16),
-                    const Text('จำนวนคำ'),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
+                  ),
+                  const Divider(height: 1, color: M3Theme.border),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final option in const [
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          20,
-                        ])
-                          ChoiceChip(
-                            label: Text('$option คำ'),
-                            selected: count == option,
-                            showCheckmark: false,
-                            padding: EdgeInsets.zero,
-                            labelPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: M3Theme.primary,
+                            minimumSize: const Size.fromHeight(52),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                            materialTapTargetSize: MaterialTapTargetSize.padded,
-                            labelStyle: count == option
-                                ? const TextStyle(fontWeight: FontWeight.bold)
-                                : null,
-                            onSelected: (_) =>
-                                setState(() => _questionCount = option),
                           ),
+                          onPressed: count > available || _addingWords
+                              ? null
+                              : () => _startConfiguredRound(count, generation),
+                          child: const Text('เริ่มฝึก'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.maybePop(context),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          child: const Text('ยกเลิกก่อนเริ่ม'),
+                        ),
                       ],
                     ),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        available == 0
-                            ? 'รอบนี้ยังไม่มีความหมายอื่นให้เลือก'
-                            : count > available
-                            ? 'คำไม่พอสำหรับรอบนี้ เลือกได้สูงสุด $available คำ'
-                            : 'ฝึกได้ $available คำ',
-                      ),
-                    ),
-                    if (available == 0 &&
-                        _wordIds == null &&
-                        _features.isVisible(FieldFeature.vocabulary) &&
-                        _dependencies?.vocabulary != null)
-                      OutlinedButton.icon(
-                        key: const ValueKey('quiz-add-word'),
-                        onPressed: _addingWords ? null : _addWords,
-                        icon: const Icon(Icons.add),
-                        label: const Text('เพิ่มคำในชุดนี้'),
-                      ),
-                    const SizedBox(height: 16),
-                    const Text('วิธีรับโจทย์'),
-                    _setupChoice(
-                      'ฝึกแบบอ่านเอง',
-                      !_listenAndRead,
-                      () => setState(() => _listenAndRead = false),
-                    ),
-                    _setupChoice(
-                      'ฟังและอ่าน',
-                      _listenAndRead,
-                      () => setState(() => _listenAndRead = true),
-                    ),
-                    if (_listenAndRead)
-                      const Text('ใช้เสียงจากระบบเมื่อกดฟังคำนี้'),
-                    const SizedBox(height: 12),
-                    const Text('จังหวะฝึก'),
-                    _setupChoice(
-                      'ฝึกตามจังหวะของฉัน',
-                      !_fiveMinuteGuide,
-                      () => setState(() => _fiveMinuteGuide = false),
-                    ),
-                    _setupChoice(
-                      'ใช้เวลาเป็นแนวทาง',
-                      _fiveMinuteGuide,
-                      () => setState(() => _fiveMinuteGuide = true),
-                    ),
-                    if (_fiveMinuteGuide)
-                      const Text('5 นาทีจากเริ่มรอบ · ครบเวลาแล้วยังตอบต่อได้'),
-                    Card(
-                      margin: const EdgeInsets.only(top: 12),
-                      color: Theme.of(context).colorScheme.secondaryContainer,
-                      child: SwitchListTile(
-                        title: const Text('วิเคราะห์คำตอบที่สับสน'),
-                        subtitle: const Text(
-                          'เปิดคำอธิบาย L1 อัตโนมัติเมื่อตอบผิด',
-                        ),
-                        activeThumbColor: M3Theme.mastery,
-                        value: _showL1Diagnosis,
-                        onChanged: (value) =>
-                            setState(() => _showL1Diagnosis = value),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: M3Theme.primary,
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: count > available || _addingWords
-                          ? null
-                          : () => _startConfiguredRound(count, generation),
-                      child: const Text('เริ่มฝึก'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.maybePop(context),
-                      child: const Text('ยกเลิกก่อนเริ่ม'),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1498,7 +1523,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 collocations: [
                   AstraCollocationPill(
                     phrase: question.correctAnswer,
-                    note: 'คำตอบที่ตรงกับโจทย์',
+                    note: 'คำตอบที่ถูก',
                   ),
                   if (_selected case final selected?)
                     AstraCollocationPill(
@@ -1506,7 +1531,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                         final word? => '${word.spelling} (${word.meaning})',
                         null => selected,
                       },
-                      note: 'คำตอบที่เลือก',
+                      note: 'คุณเลือกข้อนี้',
                       isCorrect: false,
                     ),
                 ],

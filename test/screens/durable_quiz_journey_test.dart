@@ -137,6 +137,10 @@ void main() {
               () => _quizText('ตั้งค่าก่อนฝึก').evaluate().isNotEmpty,
             );
             expect(find.byType(BottomSheet), findsOneWidget);
+            final start = find.widgetWithText(FilledButton, 'เริ่มฝึก');
+            final startRect = tester.getRect(start);
+            expect(start.hitTestable(), findsOneWidget);
+            expect(startRect.height, greaterThanOrEqualTo(48));
             await _tap(tester, '3 คำ');
             expect(
               find.text('คำไม่พอสำหรับรอบนี้ เลือกได้สูงสุด 2 คำ'),
@@ -160,6 +164,8 @@ void main() {
             await _tap(tester, 'ฟังและอ่าน');
             await _tap(tester, 'ใช้เวลาเป็นแนวทาง');
             if (disableDiagnosis) await _tap(tester, 'วิเคราะห์คำตอบที่สับสน');
+            expect(tester.getRect(start).top, closeTo(startRect.top, .1));
+            expect(tester.getRect(start).bottom, closeTo(startRect.bottom, .1));
             await _tap(tester, 'เริ่มฝึก');
             await _wait(
               tester,

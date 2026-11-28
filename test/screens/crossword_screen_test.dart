@@ -115,6 +115,18 @@ void main() {
         expect(grid.bottom, lessThan(640));
         expect(grid.bottom, lessThan(clue.top));
         expect(firstRowSecondCell.hitTestable(), findsOneWidget);
+        expect(tester.getSize(firstRowSecondCell), const Size.square(48));
+        final scrollBoard = find.byKey(
+          const ValueKey('crossword-board-scroll'),
+        );
+        await tester.drag(scrollBoard, const Offset(-85, 0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byKey(const ValueKey('crossword-grid'))).left,
+          lessThan(grid.left),
+        );
+        await tester.drag(scrollBoard, const Offset(170, 0));
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('crossword-letter-input')),
           findsNothing,
@@ -141,6 +153,13 @@ void main() {
         await tester.enterText(input, 'rain');
         await tester.pump();
         expect(impacts, hasLength(1));
+        final checkAction = find.byKey(
+          const ValueKey('crossword-check-button'),
+        );
+        expect(checkAction.hitTestable(), findsOneWidget);
+        final checkRect = tester.getRect(checkAction);
+        expect(checkRect.height, greaterThanOrEqualTo(48));
+        expect(checkRect.bottom, lessThanOrEqualTo(350));
 
         final controller = field.controller!;
         expect(controller.text, 'N');

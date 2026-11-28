@@ -39,7 +39,14 @@ void main() {
               body: LexiFeedbackSheet.diagnosis(
                 targetWord: 'dog',
                 explanation: 'สังเกตความหมายของ dog ในข้อนี้',
-                collocations: const [],
+                collocations: const [
+                  AstraCollocationPill(
+                    phrase: 'apple',
+                    note: 'คุณเลือกข้อนี้',
+                    isCorrect: false,
+                  ),
+                  AstraCollocationPill(phrase: 'canine', note: 'คำตอบที่ถูก'),
+                ],
                 onOpenClinic: hasClinic ? () => clinicOpened = true : null,
               ),
             ),
@@ -48,6 +55,10 @@ void main() {
         final diagnosis = find.text('วิเคราะห์คำตอบ · dog');
         await tester.tap(diagnosis);
         await tester.pumpAndSettle();
+        expect(find.text('คุณเลือกข้อนี้'), findsOneWidget);
+        expect(find.text('คำตอบที่ถูก'), findsOneWidget);
+        expect(find.byIcon(Icons.close), findsNWidgets(2));
+        expect(find.byIcon(Icons.check), findsOneWidget);
 
         final resume = find.widgetWithText(FilledButton, 'กลับไปฝึกต่อ');
         final clinic = find.widgetWithText(OutlinedButton, 'ส่งเข้าคลินิกซ่อม');

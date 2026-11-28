@@ -14,9 +14,11 @@ import 'package:vocab_learning_app/runtime/app_build_info.dart';
 import 'package:vocab_learning_app/runtime/app_dependencies.dart';
 import 'package:vocab_learning_app/runtime/app_runtime_status.dart';
 import 'package:vocab_learning_app/screens/categories_page.dart';
+import 'package:vocab_learning_app/screens/choose_mode_screen.dart';
 import 'package:vocab_learning_app/screens/main_navigation_screen.dart';
 import 'package:vocab_learning_app/screens/srs_flashcards_screen.dart';
 import 'package:vocab_learning_app/services/guest_session_service.dart';
+import 'package:vocab_learning_app/widgets/ios_translucent_tab_bar.dart';
 
 final class _GuestSession extends Fake implements GuestSessionService {}
 
@@ -89,6 +91,58 @@ void main() {
         child: const MaterialApp(home: MainNavigationScreen()),
       ),
     );
+  }
+
+  for (final size in [const Size(320, 640), const Size(393, 876)]) {
+    testWidgets('recommended work stays above the five tabs at 200% on $size', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        AppDependenciesScope(
+          dependencies: dependencies,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const MainNavigationScreen(),
+          ),
+        ),
+      );
+
+      final action = find.byKey(const ValueKey('learning-next-action'));
+      await _pumpUntil(tester, action);
+      final initial = tester.getRect(action);
+      expect(initial.height, greaterThanOrEqualTo(48));
+      expect(
+        initial.bottom,
+        lessThan(tester.getTopLeft(find.byType(IosTranslucentTabBar)).dy),
+      );
+      expect(action.hitTestable(), findsOneWidget);
+
+      final homeList = find.descendant(
+        of: find.byType(ChooseModeScreen),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(homeList.first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(action).bottom, closeTo(initial.bottom, .1));
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoriesPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.runAsync(database.close);
+    });
   }
 
   testWidgets('library shortcut opens the existing tab and retains its place', (

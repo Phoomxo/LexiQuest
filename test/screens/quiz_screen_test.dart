@@ -496,7 +496,8 @@ void main() {
       await _pumpUntilFound(tester, find.text('ลองข้อเดิม'));
       expect(find.text('station — สถานี'), findsOneWidget);
       await tapPrompt(tester, 'วิเคราะห์คำตอบ · platform');
-      await _pumpUntilFound(tester, find.text('คำตอบที่เลือก'));
+      await _pumpUntilFound(tester, find.text('คุณเลือกข้อนี้'));
+      expect(find.text('คำตอบที่ถูก'), findsOneWidget);
       expect(find.text('station (สถานี)'), findsOneWidget);
       await tapPrompt(tester, 'กลับไปฝึกต่อ');
       await tapPrompt(tester, 'ลองข้อเดิม');

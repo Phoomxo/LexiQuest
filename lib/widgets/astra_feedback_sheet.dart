@@ -218,13 +218,41 @@ class _CommittedDiagnosisState extends State<_CommittedDiagnosis> {
                 child: SizedBox(width: 36, child: Divider(thickness: 4)),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'ตอบไม่ถูกต้อง',
-                style: TextStyle(
-                  color: M3Theme.error,
-                  fontWeight: FontWeight.bold,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: M3Theme.error.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.close,
+                            color: M3Theme.error,
+                            size: 18,
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'ตอบไม่ถูกต้อง',
+                            style: TextStyle(
+                              color: M3Theme.error,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(height: 8),
               Text(
                 '${sheet.headline} · ${sheet.targetWord}',
                 style: Theme.of(sheetContext).textTheme.titleLarge,

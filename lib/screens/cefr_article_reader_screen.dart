@@ -354,21 +354,30 @@ class _CefrArticleReaderScreenState extends State<CefrArticleReaderScreen> {
   Widget _wordTile(String token, String line, int index) {
     final word = token.replaceAll(RegExp(r"^[^a-zA-Z]+|[^a-zA-Z]+$"), '');
     final selected = word == _selected && index == _selectedLine;
-    return TextButton(
-      onPressed: word.isEmpty || _speaking
-          ? null
-          : () => _tapWord(word, line, index),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        backgroundColor: selected
-            ? const Color(0xFFFFEFCA)
-            : widget.showStationExercise && word.toLowerCase() == 'platform'
-            ? const Color(0xFFEEF2FF)
-            : null,
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        onPressed: word.isEmpty || _speaking
+            ? null
+            : () => _tapWord(word, line, index),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          backgroundColor: selected
+              ? const Color(0xFFFFEFCA)
+              : widget.showStationExercise && word.toLowerCase() == 'platform'
+              ? const Color(0xFFEEF2FF)
+              : null,
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+        ),
+        child: Text(
+          token,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            decoration: selected ? TextDecoration.underline : null,
+            fontWeight: selected ? FontWeight.w700 : null,
+          ),
+        ),
       ),
-      child: Text(token, style: Theme.of(context).textTheme.bodyLarge),
     );
   }
 }

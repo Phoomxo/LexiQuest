@@ -55,6 +55,51 @@ void main() {
     expect(find.byType(WordGamesScreen), findsOneWidget);
   });
 
+  for (final viewport in [const Size(320, 640), const Size(393, 876)]) {
+    testWidgets('all five tab labels can be used at 200% on $viewport', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = viewport;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const MainNavigationScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder tab(String label) => find.descendant(
+        of: find.byType(IosTranslucentTabBar),
+        matching: find.widgetWithText(TextButton, label),
+      );
+
+      for (final label in ['เรียน', 'ผจญภัย', 'คลังคำ', 'อาร์เคด', 'แมวขาว']) {
+        final target = tab(label).hitTestable();
+        expect(target, findsOneWidget);
+        final size = tester.getSize(target);
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+
+      await tester.tap(tab('ผจญภัย'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LearningWorldMapScreen), findsOneWidget);
+      await tester.tap(tab('คลังคำ'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoriesPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'Porcelain pill bar defaults to five tabs and switches workspaces',
     (WidgetTester tester) async {

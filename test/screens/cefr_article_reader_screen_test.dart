@@ -54,13 +54,31 @@ void main() {
 
       expect(find.text('Learning Languages'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Practice'), 150);
+      final token = find.widgetWithText(TextButton, 'Practice');
+      final tokenSize = tester.getSize(token);
+      expect(tokenSize.width, greaterThanOrEqualTo(48));
+      expect(tokenSize.height, greaterThanOrEqualTo(48));
 
-      await tester.tap(find.text('Practice'));
+      await tester.tap(token);
       await tester.pumpAndSettle();
 
       expect(fakeVoice.requests.length, 1);
       expect(fakeVoice.requests.first.text, 'Practice');
       expect(find.text('คำที่เลือก Practice'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Practice')).style?.decoration,
+        TextDecoration.underline,
+      );
+      expect(
+        find.ancestor(
+          of: token,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.selected == true,
+          ),
+        ),
+        findsOneWidget,
+      );
       final replay = find.widgetWithIcon(IconButton, Icons.volume_up_outlined);
       await tester.scrollUntilVisible(replay, 150);
       await Scrollable.ensureVisible(tester.element(replay), alignment: .5);

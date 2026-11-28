@@ -170,6 +170,9 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
 
   Widget _buildPage(BuildContext context) {
     final canMastery = _features.isVisible(FieldFeature.mastery);
+    final dockNextAction =
+        MediaQuery.sizeOf(context).width < 600 &&
+        MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     return Scaffold(
       body: SafeArea(
         child: AdaptiveContentPane(
@@ -180,15 +183,17 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
               final progress = snapshot.connectionState == ConnectionState.done
                   ? snapshot.data
                   : null;
-              return ListView(
+              final content = ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
                   _hero(context, progress, canMastery: canMastery),
                   const SizedBox(height: 12),
                   if (progress != null) ...[
                     _mileage(context, progress),
-                    const SizedBox(height: 12),
-                    _nextAction(context, progress),
+                    if (!dockNextAction) ...[
+                      const SizedBox(height: 12),
+                      _nextAction(context, progress),
+                    ],
                   ] else if (snapshot.hasError) ...[
                     Semantics(
                       liveRegion: true,
@@ -229,6 +234,18 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                     child: const Text('ดูแบบฝึกทั้งหมด'),
                   ),
                   ..._activities(progress: progress),
+                ],
+              );
+              if (!dockNextAction || progress == null) return content;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: content),
+                  const Divider(height: 1, color: M3Theme.border),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: _nextAction(context, progress, labelOnly: true),
+                  ),
                 ],
               );
             },
@@ -506,11 +523,20 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
     );
   }
 
-  Widget _nextAction(BuildContext context, ProgressSnapshot progress) {
+  Widget _nextAction(
+    BuildContext context,
+    ProgressSnapshot progress, {
+    bool labelOnly = false,
+  }) {
     final canReview = _features.isVisible(FieldFeature.srs);
     final hasDue = canReview && progress.dueReviewCount > 0;
     final canLibrary = _features.isVisible(FieldFeature.vocabulary);
     final nextWord = progress.nextDueSpelling;
+    final actionLabel = hasDue
+        ? (nextWord == null
+              ? 'ทบทวน ${progress.dueReviewCount} คำ'
+              : 'ทบทวนคำนี้')
+        : 'เลือกชุดคำศัพท์';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -535,41 +561,39 @@ class _ChooseModeScreenState extends State<ChooseModeScreen> {
                     ),
                   )
                 : _openLibrary,
-            child: Row(
-              children: [
-                const Icon(Icons.bolt_outlined),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: labelOnly
+                ? Text(actionLabel, textAlign: TextAlign.center)
+                : Row(
                     children: [
-                      Text(
-                        hasDue
-                            ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
-                            : progress.vocabularyWordCount == 0
-                            ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
-                            : canReview
-                            ? 'ทบทวนครบแล้ว'
-                            : 'ฝึกจากคลังคำศัพท์',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      const Icon(Icons.bolt_outlined),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              hasDue
+                                  ? 'ถึงเวลาทบทวน ${progress.dueReviewCount} คำ'
+                                  : progress.vocabularyWordCount == 0
+                                  ? 'เพิ่มคำศัพท์เพื่อเริ่มฝึก'
+                                  : canReview
+                                  ? 'ทบทวนครบแล้ว'
+                                  : 'ฝึกจากคลังคำศัพท์',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (hasDue && progress.nextDueCategoryName != null)
+                              Text('จากชุด ${progress.nextDueCategoryName}'),
+                            if (hasDue && nextWord != null) Text(nextWord),
+                            Text(actionLabel),
+                          ],
+                        ),
                       ),
-                      if (hasDue && progress.nextDueCategoryName != null)
-                        Text('จากชุด ${progress.nextDueCategoryName}'),
-                      if (hasDue && nextWord != null) Text(nextWord),
-                      Text(
-                        hasDue
-                            ? (nextWord == null
-                                  ? 'ทบทวน ${progress.dueReviewCount} คำ'
-                                  : 'ทบทวนคำนี้')
-                            : 'เลือกชุดคำศัพท์',
-                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward, size: 18),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward, size: 18),
-              ],
-            ),
           )
         else
           Text(

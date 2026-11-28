@@ -438,121 +438,213 @@ class _CrosswordGameState extends State<_CrosswordGame> {
       body: SafeArea(
         child: AdaptiveContentPane(
           maxWidth: AdaptiveContentPane.formMaxWidth,
-          child: SingleChildScrollView(
-            key: const ValueKey('crossword-content'),
-            controller: _contentScroll,
-            padding: const EdgeInsets.all(16),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _CrosswordGrid(
-                  puzzle: _puzzle,
-                  onSelect: _canEdit
-                      ? (cell) => _select(() => _puzzle.selectCell(cell))
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  'คำใบ้ข้อปัจจุบัน · ${clue.label}',
-                                  key: const ValueKey('crossword-current-clue'),
-                                  style: styles.titleSmall?.copyWith(
-                                    color: M3Theme.primary,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('crossword-content'),
+                  controller: _contentScroll,
+                  padding: const EdgeInsets.all(16),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.manual,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _CrosswordGrid(
+                        puzzle: _puzzle,
+                        onSelect: _canEdit
+                            ? (cell) => _select(() => _puzzle.selectCell(cell))
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(
+                                        'คำใบ้ข้อปัจจุบัน · ${clue.label}',
+                                        key: const ValueKey(
+                                          'crossword-current-clue',
+                                        ),
+                                        style: styles.titleSmall?.copyWith(
+                                          color: M3Theme.primary,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  IconButton(
+                                    tooltip: 'พิมพ์คำตอบข้อนี้',
+                                    onPressed: _canEdit
+                                        ? () => _select(
+                                            () => _puzzle.selectClue(clue),
+                                          )
+                                        : null,
+                                    icon: const Icon(Icons.keyboard_outlined),
+                                  ),
+                                ],
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'พิมพ์คำตอบข้อนี้',
-                              onPressed: _canEdit
-                                  ? () =>
-                                        _select(() => _puzzle.selectClue(clue))
-                                  : null,
-                              icon: const Icon(Icons.keyboard_outlined),
-                            ),
-                          ],
-                        ),
-                        Text(clue.hint, style: styles.titleMedium),
-                        Text(
-                          '${clue.answer.length} ตัวอักษร · ไขได้ ${_puzzle.solved.length} จาก ${_puzzle.clues.length} คำ',
-                          style: styles.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final step in [1, CrosswordPuzzle.size])
-                              ChoiceChip(
-                                label: Text(step == 1 ? 'แนวนอน' : 'แนวตั้ง'),
-                                selected: clue.step == step,
-                                selectedColor: Theme.of(
-                                  context,
-                                ).colorScheme.primaryContainer,
-                                shape: const StadiumBorder(),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                showCheckmark: false,
-                                onSelected:
-                                    !_canEdit ||
-                                        !_puzzle.clues.any(
-                                          (word) => word.step == step,
-                                        )
-                                    ? null
-                                    : (_) => setState(() {
-                                        _puzzle.selectClue(
-                                          _puzzle.clues.firstWhere(
-                                            (word) => word.step == step,
-                                          ),
-                                        );
-                                        _loadActiveLetter();
-                                      }),
+                              Text(clue.hint, style: styles.titleMedium),
+                              Text(
+                                '${clue.answer.length} ตัวอักษร · ไขได้ ${_puzzle.solved.length} จาก ${_puzzle.clues.length} คำ',
+                                style: styles.bodySmall,
                               ),
-                          ],
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final step in [1, CrosswordPuzzle.size])
+                                    ChoiceChip(
+                                      label: Text(
+                                        step == 1 ? 'แนวนอน' : 'แนวตั้ง',
+                                      ),
+                                      selected: clue.step == step,
+                                      selectedColor: Theme.of(
+                                        context,
+                                      ).colorScheme.primaryContainer,
+                                      shape: const StadiumBorder(),
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      showCheckmark: false,
+                                      onSelected:
+                                          !_canEdit ||
+                                              !_puzzle.clues.any(
+                                                (word) => word.step == step,
+                                              )
+                                          ? null
+                                          : (_) => setState(() {
+                                              _puzzle.selectClue(
+                                                _puzzle.clues.firstWhere(
+                                                  (word) => word.step == step,
+                                                ),
+                                              );
+                                              _loadActiveLetter();
+                                            }),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_editing) ...[
+                        const SizedBox(height: 12),
+                        KeyedSubtree(
+                          key: _inputAnchor,
+                          child: TextField(
+                            key: const ValueKey('crossword-letter-input'),
+                            controller: _letterInput,
+                            focusNode: _letterFocus,
+                            keyboardType: TextInputType.text,
+                            textCapitalization: TextCapitalization.characters,
+                            textInputAction: TextInputAction.done,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            inputFormatters: [_letterEdit],
+                            decoration: InputDecoration(
+                              labelText:
+                                  'ตัวอักษรช่อง ${_cellPosition(_puzzle.activeCell)}',
+                              border: const OutlineInputBorder(),
+                            ),
+                            onChanged: (input) =>
+                                _changeLetter(input, fromKeyboard: true),
+                            onSubmitted: (_) => _check(),
+                          ),
                         ),
                       ],
-                    ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_editing)
+                            TextButton(
+                              onPressed:
+                                  _puzzle.letterAt(_puzzle.activeCell) == null
+                                  ? null
+                                  : () => _changeLetter(''),
+                              child: const Text('ลบช่องที่เลือก'),
+                            ),
+                          if (suggestions.isNotEmpty)
+                            TextButton(
+                              onPressed: () => setState(
+                                () => _showSuggestions = !_showSuggestions,
+                              ),
+                              child: Text(
+                                _showSuggestions
+                                    ? 'ซ่อนคำแนะนำ'
+                                    : 'ดูคำแนะนำการสะกด',
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (_showSuggestions && suggestions.isNotEmpty)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(suggestions.join('  /  ')),
+                        ),
+                      if (_feedback case final feedback?)
+                        Semantics(liveRegion: true, child: Text(feedback)),
+                      if (_resultPending && !_savingResult)
+                        OutlinedButton(
+                          onPressed: _saveResult,
+                          child: const Text('ลองบันทึกผลอีกครั้ง'),
+                        ),
+                      for (final word in _puzzle.clues.where(
+                        (word) => word.step == clue.step && word != clue,
+                      ))
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            _puzzle.isSolved(word)
+                                ? Icons.check_circle_outline
+                                : Icons.directions_outlined,
+                          ),
+                          title: Text(word.label),
+                          subtitle: Text(
+                            _puzzle.isSolved(word)
+                                ? '${word.answer}  ${word.meaning}'
+                                : word.hint,
+                          ),
+                          onTap: _canEdit
+                              ? () => _select(() => _puzzle.selectClue(word))
+                              : null,
+                        ),
+                      for (final word in _puzzle.solved)
+                        OutlinedButton.icon(
+                          onPressed: _openingLibrary
+                              ? null
+                              : () => _saveWord(word),
+                          icon: const Icon(Icons.bookmark_add_outlined),
+                          label: Text('เก็บคำ ${word.answer}'),
+                        ),
+                      if (_libraryMessage case final message?)
+                        Semantics(liveRegion: true, child: Text(message)),
+                      if (widget.learning case final learning?
+                          when learning.supportsArcadeResults)
+                        _CrosswordHistory(
+                          learning: learning,
+                          ownerId: widget.expectedOwnerId,
+                          completed: _result,
+                        ),
+                    ],
                   ),
                 ),
-                if (_editing) ...[
-                  const SizedBox(height: 12),
-                  KeyedSubtree(
-                    key: _inputAnchor,
-                    child: TextField(
-                      key: const ValueKey('crossword-letter-input'),
-                      controller: _letterInput,
-                      focusNode: _letterFocus,
-                      keyboardType: TextInputType.text,
-                      textCapitalization: TextCapitalization.characters,
-                      textInputAction: TextInputAction.done,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      inputFormatters: [_letterEdit],
-                      decoration: InputDecoration(
-                        labelText:
-                            'ตัวอักษรช่อง ${_cellPosition(_puzzle.activeCell)}',
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (input) =>
-                          _changeLetter(input, fromKeyboard: true),
-                      onSubmitted: (_) => _check(),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.icon(
+              ),
+              const Divider(height: 1, color: M3Theme.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton.icon(
+                  key: const ValueKey('crossword-check-button'),
                   style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
                     backgroundColor: M3Theme.mastery,
                     foregroundColor: Colors.white,
                   ),
@@ -560,77 +652,8 @@ class _CrosswordGameState extends State<_CrosswordGame> {
                   icon: const Icon(Icons.check),
                   label: const Text('ตรวจตัวอักษร'),
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (_editing)
-                      TextButton(
-                        onPressed: _puzzle.letterAt(_puzzle.activeCell) == null
-                            ? null
-                            : () => _changeLetter(''),
-                        child: const Text('ลบช่องที่เลือก'),
-                      ),
-                    if (suggestions.isNotEmpty)
-                      TextButton(
-                        onPressed: () => setState(
-                          () => _showSuggestions = !_showSuggestions,
-                        ),
-                        child: Text(
-                          _showSuggestions ? 'ซ่อนคำแนะนำ' : 'ดูคำแนะนำการสะกด',
-                        ),
-                      ),
-                  ],
-                ),
-                if (_showSuggestions && suggestions.isNotEmpty)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(suggestions.join('  /  ')),
-                  ),
-                if (_feedback case final feedback?)
-                  Semantics(liveRegion: true, child: Text(feedback)),
-                if (_resultPending && !_savingResult)
-                  OutlinedButton(
-                    onPressed: _saveResult,
-                    child: const Text('ลองบันทึกผลอีกครั้ง'),
-                  ),
-                for (final word in _puzzle.clues.where(
-                  (word) => word.step == clue.step && word != clue,
-                ))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      _puzzle.isSolved(word)
-                          ? Icons.check_circle_outline
-                          : Icons.directions_outlined,
-                    ),
-                    title: Text(word.label),
-                    subtitle: Text(
-                      _puzzle.isSolved(word)
-                          ? '${word.answer}  ${word.meaning}'
-                          : word.hint,
-                    ),
-                    onTap: _canEdit
-                        ? () => _select(() => _puzzle.selectClue(word))
-                        : null,
-                  ),
-                for (final word in _puzzle.solved)
-                  OutlinedButton.icon(
-                    onPressed: _openingLibrary ? null : () => _saveWord(word),
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: Text('เก็บคำ ${word.answer}'),
-                  ),
-                if (_libraryMessage case final message?)
-                  Semantics(liveRegion: true, child: Text(message)),
-                if (widget.learning case final learning?
-                    when learning.supportsArcadeResults)
-                  _CrosswordHistory(
-                    learning: learning,
-                    ownerId: widget.expectedOwnerId,
-                    completed: _result,
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -705,6 +728,11 @@ String _cellPosition(int cell) =>
 class _CrosswordGrid extends StatelessWidget {
   const _CrosswordGrid({required this.puzzle, required this.onSelect});
 
+  static const _cellSize = 48.0;
+  static const _cellGap = 2.0;
+  static const _boardWidth =
+      CrosswordPuzzle.size * _cellSize + (CrosswordPuzzle.size - 1) * _cellGap;
+
   final CrosswordPuzzle puzzle;
   final ValueChanged<int>? onSelect;
 
@@ -712,107 +740,125 @@ class _CrosswordGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final letterStyle = Theme.of(context).textTheme.titleSmall;
-    return Align(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 304),
-        child: GridView.builder(
-          key: const ValueKey('crossword-grid'),
-          primary: false,
-          padding: EdgeInsets.zero,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: CrosswordPuzzle.size,
-            crossAxisSpacing: 2,
-            mainAxisSpacing: 2,
-          ),
-          itemCount: CrosswordPuzzle.size * CrosswordPuzzle.size,
-          itemBuilder: (context, cell) {
-            if (puzzle.cluesAt(cell).isEmpty) {
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  color: M3Theme.ink,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              );
-            }
-            final letter = puzzle.letterAt(cell);
-            final result = puzzle.resultAt(cell);
-            final selected = cell == puzzle.activeCell;
-            final foreground = switch (result) {
-              true => colors.onSecondaryContainer,
-              false => colors.onErrorContainer,
-              null => colors.onSurface,
-            };
-            final background = switch (result) {
-              true => colors.secondaryContainer,
-              false => colors.errorContainer,
-              null => selected ? colors.primaryContainer : colors.surface,
-            };
-            final border = RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
-              side: BorderSide(
-                color: selected ? colors.primary : colors.outline,
-                width: selected ? 2 : 1,
-              ),
-            );
-            final resultLabel = switch (result) {
-              true => ' ถูก',
-              false => ' ลองแก้',
-              null => '',
-            };
-            return Semantics(
-              button: onSelect != null,
-              selected: selected,
-              label: '${_cellPosition(cell)} ${letter ?? 'ว่าง'}$resultLabel',
-              excludeSemantics: true,
-              onTap: onSelect == null ? null : () => onSelect!(cell),
-              child: Material(
-                color: background,
-                shape: border,
-                child: InkWell(
-                  key: ValueKey('crossword-cell-$cell'),
-                  customBorder: border,
-                  onTap: onSelect == null ? null : () => onSelect!(cell),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      if (puzzle.clues
-                              .where((word) => word.start == cell)
-                              .firstOrNull
-                          case final first?)
-                        PositionedDirectional(
-                          start: 2,
-                          top: 0,
-                          child: Text(
-                            first.label.split(' ').first,
-                            textScaler: TextScaler.noScaling,
-                            style: const TextStyle(fontSize: 9),
-                          ),
-                        ),
-                      if (letter != null)
-                        Text(
-                          letter,
-                          style: letterStyle?.copyWith(color: foreground),
-                        ),
-                      if (result != null)
-                        PositionedDirectional(
-                          end: 3,
-                          top: 3,
-                          child: Icon(
-                            result ? Icons.check : Icons.priority_high,
-                            size: 13,
-                            color: foreground,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+    final board = SizedBox(
+      width: _boardWidth,
+      child: GridView.builder(
+        key: const ValueKey('crossword-grid'),
+        primary: false,
+        padding: EdgeInsets.zero,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: CrosswordPuzzle.size,
+          crossAxisSpacing: _cellGap,
+          mainAxisSpacing: _cellGap,
         ),
+        itemCount: CrosswordPuzzle.size * CrosswordPuzzle.size,
+        itemBuilder: (context, cell) {
+          if (puzzle.cluesAt(cell).isEmpty) {
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: M3Theme.ink,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            );
+          }
+          final letter = puzzle.letterAt(cell);
+          final result = puzzle.resultAt(cell);
+          final selected = cell == puzzle.activeCell;
+          final foreground = switch (result) {
+            true => colors.onSecondaryContainer,
+            false => colors.onErrorContainer,
+            null => colors.onSurface,
+          };
+          final background = switch (result) {
+            true => colors.secondaryContainer,
+            false => colors.errorContainer,
+            null => selected ? colors.primaryContainer : colors.surface,
+          };
+          final border = RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+            side: BorderSide(
+              color: selected ? colors.primary : colors.outline,
+              width: selected ? 2 : 1,
+            ),
+          );
+          final resultLabel = switch (result) {
+            true => ' ถูก',
+            false => ' ลองแก้',
+            null => '',
+          };
+          return Semantics(
+            button: onSelect != null,
+            selected: selected,
+            label: '${_cellPosition(cell)} ${letter ?? 'ว่าง'}$resultLabel',
+            excludeSemantics: true,
+            onTap: onSelect == null ? null : () => onSelect!(cell),
+            child: Material(
+              color: background,
+              shape: border,
+              child: InkWell(
+                key: ValueKey('crossword-cell-$cell'),
+                customBorder: border,
+                onTap: onSelect == null ? null : () => onSelect!(cell),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (puzzle.clues
+                            .where((word) => word.start == cell)
+                            .firstOrNull
+                        case final first?)
+                      PositionedDirectional(
+                        start: 2,
+                        top: 0,
+                        child: Text(
+                          first.label.split(' ').first,
+                          textScaler: TextScaler.noScaling,
+                          style: const TextStyle(fontSize: 9),
+                        ),
+                      ),
+                    if (letter != null)
+                      Text(
+                        letter,
+                        style: letterStyle?.copyWith(color: foreground),
+                      ),
+                    if (result != null)
+                      PositionedDirectional(
+                        end: 3,
+                        top: 3,
+                        child: Icon(
+                          result ? Icons.check : Icons.priority_high,
+                          size: 13,
+                          color: foreground,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= _boardWidth) return Center(child: board);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SingleChildScrollView(
+              key: const ValueKey('crossword-board-scroll'),
+              scrollDirection: Axis.horizontal,
+              child: board,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'ปัดกระดานด้านข้างเพื่อดูครบ 8 คอลัมน์',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      },
     );
   }
 }
