@@ -41,6 +41,7 @@ class ObjectScannerScreen extends StatefulWidget {
 class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     with WidgetsBindingObserver {
   static const _viewfinderSurface = Color(0xFF0D1322);
+  static const _modelPreparationLabel = 'กำลังดาวน์โหลดและตรวจสอบโมเดล';
   final _panelScroll = ScrollController(keepScrollOffset: false);
   ObjectScannerController? _scanner;
   late final VoiceUseCases _voice;
@@ -527,11 +528,13 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     final preview = _ScannerViewfinder(
       recognizedWord: vocabulary?.englishWord,
       confidence: result?.matchedClassification?.confidence,
-      preview: _initializing
-          ? const Center(
+      preview: _initializing || _downloading
+          ? Center(
               child: CircularProgressIndicator(
                 color: Colors.white,
-                semanticsLabel: 'กำลังเปิดกล้อง',
+                semanticsLabel: _modelUnavailable && _downloading
+                    ? _modelPreparationLabel
+                    : 'กำลังเปิดกล้อง',
               ),
             )
           : scanner?.isReady == true
@@ -592,6 +595,11 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
                 final wide =
                     constraints.maxWidth >= 560 &&
                     constraints.maxWidth > constraints.maxHeight * 1.25;
+                final previewFlex = result == null
+                    ? 6
+                    : !wide && constraints.maxHeight < 620
+                    ? 3
+                    : 4;
                 final panel = _buildPanel(
                   context,
                   result: result,
@@ -601,8 +609,8 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
                 return Flex(
                   direction: wide ? Axis.horizontal : Axis.vertical,
                   children: [
-                    Expanded(flex: result != null ? 4 : 6, child: preview),
-                    Expanded(flex: result != null ? 6 : 4, child: panel),
+                    Expanded(flex: previewFlex, child: preview),
+                    Expanded(flex: 10 - previewFlex, child: panel),
                   ],
                 );
               },
@@ -625,7 +633,13 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
     final categoryName =
         widget.targetCategoryName ??
         (widget.targetCategoryId == null ? vocabulary?.category : null);
-    final canCapture = ready && !_capturing && !_saving && !_editingManual;
+    final canCapture =
+        ready &&
+        !_initializing &&
+        !_downloading &&
+        !_capturing &&
+        !_saving &&
+        !_editingManual;
     final permanentlyDenied =
         _initializationFailure == CameraFailureCode.permissionPermanentlyDenied;
     final captureLabel = _capturing
@@ -674,6 +688,11 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_modelUnavailable && _downloading)
+                    Semantics(
+                      liveRegion: true,
+                      child: const Text(_modelPreparationLabel),
+                    ),
                   if (_error case final error?)
                     Semantics(
                       liveRegion: true,
@@ -710,23 +729,10 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
                       style: OutlinedButton.styleFrom(minimumSize: actionSize),
                     ),
                   ],
-                  if (_modelUnavailable)
-                    OutlinedButton.icon(
-                      key: const ValueKey<String>(
-                        'object-scanner-download-model',
-                      ),
-                      onPressed: _downloading
-                          ? () => _cancellation?.cancel()
-                          : _downloadModel,
-                      icon: Icon(_downloading ? Icons.stop : Icons.download),
-                      label: Text(
-                        _downloading
-                            ? 'ยกเลิกดาวน์โหลด'
-                            : 'ดาวน์โหลดโมเดลที่ตรวจสอบแล้ว',
-                      ),
-                      style: OutlinedButton.styleFrom(minimumSize: actionSize),
-                    )
-                  else if (_error != null && _scanner != null && !ready)
+                  if (!_modelUnavailable &&
+                      _error != null &&
+                      _scanner != null &&
+                      !ready)
                     OutlinedButton.icon(
                       key: const ValueKey<String>(
                         'object-scanner-retry-camera',
@@ -807,7 +813,23 @@ class _ObjectScannerScreenState extends State<ObjectScannerScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (vocabulary == null)
+                if (_modelUnavailable)
+                  FilledButton.icon(
+                    key: const ValueKey<String>(
+                      'object-scanner-download-model',
+                    ),
+                    onPressed: _downloading
+                        ? () => _cancellation?.cancel()
+                        : _downloadModel,
+                    icon: Icon(_downloading ? Icons.stop : Icons.download),
+                    label: Text(
+                      _downloading
+                          ? 'ยกเลิกดาวน์โหลด'
+                          : 'ดาวน์โหลดโมเดลที่ตรวจสอบแล้ว',
+                    ),
+                    style: FilledButton.styleFrom(minimumSize: actionSize),
+                  )
+                else if (vocabulary == null)
                   FilledButton.icon(
                     key: captureKey,
                     onPressed: canCapture ? _capture : null,

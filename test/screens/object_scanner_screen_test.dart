@@ -990,6 +990,69 @@ void main() {
     );
     expect(find.textContaining('ยังไม่มีโมเดลที่ตรวจสอบแล้ว'), findsOneWidget);
   });
+
+  testWidgets('compact model preparation opens the camera and shows meaning', (
+    tester,
+  ) async {
+    final download = Completer<ModelDownloadRecord>();
+    final scanner = _FakeScanner()
+      ..initializeFailure = const CameraPracticeException(
+        CameraFailureCode.modelUnavailable,
+      )
+      ..pendingDownload = download;
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ObjectScannerScreen(
+          scanner: scanner,
+          voice: VoiceUseCases(_FakeVoice()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final prepare = find.byKey(const ValueKey('object-scanner-download-model'));
+    final shutter = find.byKey(const ValueKey('object-scanner-capture-button'));
+    expect(prepare.hitTestable(), findsOneWidget);
+    expect(tester.getSize(prepare).height, greaterThanOrEqualTo(48));
+    expect(shutter, findsNothing);
+    await tester.tap(prepare);
+    await tester.pump();
+    expect(find.text('กำลังดาวน์โหลดและตรวจสอบโมเดล'), findsOneWidget);
+    expect(find.text('ยกเลิกดาวน์โหลด').hitTestable(), findsOneWidget);
+    expect(shutter, findsNothing);
+
+    scanner.initializeFailure = null;
+    download.complete(
+      ModelDownloadRecord(
+        id: 'model',
+        modelVersion: 'model-v1',
+        sourceUrl: 'https://example.test/model',
+        expectedChecksum: 'test-checksum',
+        expectedBytes: 128,
+        downloadedBytes: 128,
+        retryCount: 0,
+        state: ModelDownloadState.active,
+        updatedAtUtc: DateTime.utc(2026, 11, 28),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(shutter.hitTestable(), findsOneWidget);
+    await tester.tap(shutter);
+    await tester.pumpAndSettle();
+
+    final meaning = find.text('แอปเปิล');
+    final save = find.text('เพิ่มเข้าคลัง');
+    expect(meaning.hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(meaning).dy,
+      lessThan(tester.getTopLeft(shutter).dy),
+    );
+    expect(save.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('runs bounded CPU and XNNPACK benchmarks on demand', (
     tester,
   ) async {
@@ -1156,6 +1219,7 @@ void main() {
 final class _FakeScanner implements ObjectScannerController {
   CameraPracticeException? initializeFailure;
   Completer<void>? pendingInitialize;
+  Completer<ModelDownloadRecord>? pendingDownload;
   CameraPracticeException? captureFailure;
   int acceptCalls = 0;
   int pauseCalls = 0;
@@ -1206,7 +1270,7 @@ final class _FakeScanner implements ObjectScannerController {
   @override
   Future<ModelDownloadRecord> downloadModel({
     ModelCancellation? cancellation,
-  }) => throw UnimplementedError();
+  }) => pendingDownload!.future;
 
   @override
   Future<ModelDownloadRecord?> modelStatus() async => null;
