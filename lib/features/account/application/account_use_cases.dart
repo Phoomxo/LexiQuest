@@ -139,6 +139,14 @@ final class AccountUseCases {
     }
   }
 
+  Future<void> clearDeletedSession(String firebaseUid) async {
+    if (gateway.currentSession?.uid != firebaseUid) return;
+    await gateway.signOut();
+    if (gateway.currentSession?.uid == firebaseUid) {
+      throw const AccountException(AccountFailureCode.unavailable);
+    }
+  }
+
   Future<void> _bindOrSignOut(
     String uid, {
     AccountSession? previousSession,

@@ -104,6 +104,27 @@ final class DriftLocalOwnerRepository implements LocalOwnerRepository {
     });
   }
 
+  Future<void> clearActiveFirebaseBinding({
+    required String ownerId,
+    required String firebaseUid,
+  }) async {
+    await _serialized(() {
+      return (_database.update(_database.localOwners)..where(
+            (row) =>
+                row.id.equals(ownerId) &
+                row.firebaseUid.equals(firebaseUid) &
+                row.isActive.equals(true),
+          ))
+          .write(
+            const db.LocalOwnersCompanion(
+              firebaseUid: Value(null),
+              accountState: Value('localGuest'),
+              upgradedAtUtcMs: Value(null),
+            ),
+          );
+    });
+  }
+
   Future<T> _serialized<T>(Future<T> Function() operation) async {
     final previous = _writeGate;
     final completer = Completer<void>();

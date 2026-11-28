@@ -136,6 +136,7 @@ final class _Harness {
         isAnonymous: false,
         emailVerified: true,
       ),
+      clearSession: (_) async {},
       exporter: exporter,
       reauthenticator: _Reauth(now),
       cloud: cloud = _Cloud(now),

@@ -363,6 +363,7 @@ final class _Fixture {
         isAnonymous: false,
         emailVerified: true,
       ),
+      clearSession: (_) async {},
       exporter: exporter,
       reauthenticator: ports,
       cloud: ports,

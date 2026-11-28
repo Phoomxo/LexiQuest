@@ -418,6 +418,7 @@ AccountDeletionUseCases _deletion(_AccountFixture account) {
   return AccountDeletionUseCases(
     owners: account.owners,
     currentSession: () => account.gateway.currentSession,
+    clearSession: account.account.clearDeletedSession,
     exporter: ports,
     reauthenticator: ports,
     cloud: ports,

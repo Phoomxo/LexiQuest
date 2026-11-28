@@ -11,6 +11,7 @@ final class AccountDeletionUseCases {
     this.enabled = false,
     required this.owners,
     required this.currentSession,
+    required this.clearSession,
     required this.exporter,
     required this.reauthenticator,
     required this.cloud,
@@ -25,6 +26,7 @@ final class AccountDeletionUseCases {
   final bool enabled;
   final LocalOwnerRepository owners;
   final AccountDeletionSessionReader currentSession;
+  final Future<void> Function(String firebaseUid) clearSession;
   final FullAccountExporter exporter;
   final AccountDeletionReauthenticator reauthenticator;
   final PrivilegedAccountDeletionGateway cloud;
@@ -164,6 +166,7 @@ final class AccountDeletionUseCases {
       );
     } else if (entry.localReceipt case final completed?) {
       _validateLocal(completed, cloudReceipt.ownerId, cloudReceipt);
+      await _clearDeletedSession(cloudReceipt);
       await _saveLocalReceipt(cloudReceipt, completed);
       return completed;
     }
@@ -200,6 +203,7 @@ final class AccountDeletionUseCases {
     final completed = entry.localReceipt;
     if (completed != null) {
       _validateLocal(completed, cloudReceipt.ownerId, cloudReceipt);
+      await _clearDeletedSession(cloudReceipt);
       await _saveLocalReceipt(cloudReceipt, completed);
       return completed;
     }
@@ -356,12 +360,25 @@ final class AccountDeletionUseCases {
     required String ownerId,
     required CloudDeletionReceipt cloudReceipt,
   }) async {
+    await _clearDeletedSession(cloudReceipt);
     final localReceipt = await _deleteLocal(
       ownerId: ownerId,
       cloudReceipt: cloudReceipt,
     );
     await _saveLocalReceipt(cloudReceipt, localReceipt);
     return localReceipt;
+  }
+
+  Future<void> _clearDeletedSession(CloudDeletionReceipt receipt) async {
+    try {
+      await clearSession(receipt.firebaseUid);
+    } catch (error) {
+      throw AccountDeletionException(
+        AccountDeletionFailureCode.localDeleteFailed,
+        cause: error,
+        cloudReceipt: receipt,
+      );
+    }
   }
 
   Future<void> _saveLocalReceipt(

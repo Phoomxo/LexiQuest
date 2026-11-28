@@ -130,6 +130,38 @@ void main() {
     },
   );
 
+  test(
+    'reload recognizes Android stale refresh tokens and preserves network errors',
+    () async {
+      for (final (error, expected) in [
+        (
+          FirebaseAuthException(
+            code: 'unknown',
+            message:
+                'An internal error has occurred. [ INVALID_REFRESH_TOKEN ]',
+          ),
+          AccountFailureCode.invalidCredential,
+        ),
+        (
+          FirebaseAuthException(code: 'network-request-failed'),
+          AccountFailureCode.network,
+        ),
+      ]) {
+        final user = _User()..failure = error;
+        await expectLater(
+          FirebaseAccountGateway(_Auth(user)).reload(),
+          throwsA(
+            isA<AccountException>().having(
+              (error) => error.code,
+              'code',
+              expected,
+            ),
+          ),
+        );
+      }
+    },
+  );
+
   group('Google sign in', () {
     test('is unavailable unless a credential source is configured', () {
       expect(
@@ -307,6 +339,11 @@ final class _User implements User {
     updateCalls++;
     if (failure case final error?) throw error;
     displayName = value;
+  }
+
+  @override
+  Future<void> reload() async {
+    if (failure case final error?) throw error;
   }
 
   @override

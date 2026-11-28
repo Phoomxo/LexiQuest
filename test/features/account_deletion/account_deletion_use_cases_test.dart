@@ -15,12 +15,18 @@ void main() {
   late _LocalDeleter local;
   late _Journal journal;
   late AccountSession? session;
+  Object? clearFailure;
 
   AccountDeletionUseCases useCases({bool enabled = true}) =>
       AccountDeletionUseCases(
         enabled: enabled,
         owners: owners,
         currentSession: () => session,
+        clearSession: (uid) async {
+          if (session?.uid != uid) return;
+          if (clearFailure case final error?) throw error;
+          session = null;
+        },
         exporter: exporter,
         reauthenticator: reauthenticator,
         cloud: cloud,
@@ -30,6 +36,7 @@ void main() {
       );
 
   setUp(() {
+    clearFailure = null;
     owners = _Owners(_owner());
     session = _session();
     exporter = _Exporter(_exportReceipt(now));
@@ -87,6 +94,43 @@ void main() {
     expect(receipt.exportReceipt.artifactSha256, 'a' * 64);
     expect(receipt.cloudReceipt.receiptId, 'cloud-receipt-1');
     expect(receipt.localReceipt.newGuestOwnerId, 'local:new-guest');
+  });
+
+  test('clears the deleted session before publishing a local guest', () async {
+    local.onCall = () {
+      expect(journal.entry?.cloudReceipt, same(cloud.receipt));
+      expect(session, isNull);
+    };
+
+    await useCases().deleteAccount(idempotencyKey: key);
+
+    expect(session, isNull);
+  });
+
+  test('retries a failed session clear from the saved cloud receipt', () async {
+    clearFailure = StateError('synthetic Firebase sign-out failure');
+    await expectLater(
+      useCases().deleteAccount(idempotencyKey: key),
+      throwsA(_failure(AccountDeletionFailureCode.localDeleteFailed)),
+    );
+    expect(journal.entry?.cloudReceipt, same(cloud.receipt));
+    expect(local.calls, 0);
+
+    clearFailure = null;
+    expect(await useCases().resumePendingDeletion(), same(local.receipt));
+    expect(session, isNull);
+    expect(cloud.calls, 1);
+    expect(local.calls, 1);
+  });
+
+  test('a saved deletion only clears the matching Firebase session', () async {
+    await journal.saveCloudReceipt(cloud.receipt);
+    final otherSession = _session(uid: 'firebase-other');
+    session = otherSession;
+
+    await useCases().resumePendingDeletion();
+
+    expect(session, same(otherSession));
   });
 
   test(

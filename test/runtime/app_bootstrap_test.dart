@@ -4,8 +4,11 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vocab_learning_app/config/app_config.dart';
 import 'package:vocab_learning_app/data/local/app_database.dart';
+import 'package:vocab_learning_app/data/local/shared_preferences_account_deletion_journal.dart';
+import 'package:vocab_learning_app/features/account_deletion/domain/account_deletion_contracts.dart';
 import 'package:vocab_learning_app/features/sync/domain/cloud_sync_policy.dart';
 import 'package:vocab_learning_app/features/sync/domain/sync_entity.dart';
 import 'package:vocab_learning_app/features/sync/domain/sync_gateway.dart';
@@ -740,6 +743,97 @@ void main() {
       );
     });
 
+    test('startup repairs a rebound guest left by an older deletion', () async {
+      final database = _testDatabase();
+      final guestId = 'local:deleted:${'a' * 64}';
+      await database
+          .into(database.localOwners)
+          .insert(
+            LocalOwnersCompanion.insert(
+              id: guestId,
+              createdAtUtcMs: 1,
+              firebaseUid: const Value('deleted-uid'),
+              accountState: const Value('firebaseBound'),
+            ),
+          );
+      final gateway =
+          _StartupGateway(
+              const AccountSession(
+                uid: 'deleted-uid',
+                email: 'deleted@example.test',
+                isAnonymous: false,
+                emailVerified: true,
+              ),
+            )
+            ..reloadFailure = const AccountException(
+              AccountFailureCode.invalidCredential,
+            );
+      final dependencies = await _accountBootstrap(
+        database,
+        () => gateway,
+      ).initialize();
+      addTearDown(dependencies.dispose);
+
+      expect(dependencies.account!.currentSession, isNull);
+      expect(gateway.signOutCalls, 1);
+      final owner = await database.select(database.localOwners).getSingle();
+      expect(owner.id, guestId);
+      expect(owner.firebaseUid, isNull);
+      expect(owner.accountState, 'localGuest');
+    });
+
+    test(
+      'a pending deletion blocks restoring its cached Firebase UID',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final journal = SharedPreferencesAccountDeletionJournal(
+          await SharedPreferences.getInstance(),
+        );
+        await journal.saveCloudReceipt(
+          CloudDeletionReceipt(
+            receiptId: 'confirmed-deletion',
+            ownerId: 'original-owner',
+            firebaseUid: 'removed-uid',
+            idempotencyKey: 'delete:confirmed-operation',
+            completedAtUtc: DateTime.utc(2026, 11, 27),
+          ),
+        );
+        final database = _testDatabase();
+        await database
+            .into(database.localOwners)
+            .insert(
+              LocalOwnersCompanion.insert(
+                id: 'original-owner',
+                createdAtUtcMs: 1,
+                firebaseUid: const Value('removed-uid'),
+                accountState: const Value('firebaseBound'),
+              ),
+            );
+        final gateway = _StartupGateway(
+          const AccountSession(
+            uid: 'removed-uid',
+            email: 'removed@example.test',
+            isAnonymous: false,
+            emailVerified: true,
+          ),
+        );
+        final dependencies = await _accountBootstrap(
+          database,
+          () => gateway,
+          deletionJournalFactory: () async => journal,
+        ).initialize();
+        addTearDown(dependencies.dispose);
+
+        expect(gateway.session, isNull);
+        expect(gateway.signOutCalls, 1);
+        expect(dependencies.account, isNull);
+        expect(await journal.load(), isNotNull);
+        final owner = await database.select(database.localOwners).getSingle();
+        expect(owner.id, 'original-owner');
+        expect(owner.isActive, isTrue);
+      },
+    );
+
     for (final anonymous in [false, true]) {
       test(
         'bootstrap reconciles restored ${anonymous ? 'anonymous' : 'registered'} session once',
@@ -1124,8 +1218,9 @@ void main() {
 
 AppBootstrap _accountBootstrap(
   AppDatabase database,
-  AccountGatewayFactory factory,
-) => AppBootstrap(
+  AccountGatewayFactory factory, {
+  AccountDeletionJournalFactory? deletionJournalFactory,
+}) => AppBootstrap(
   createDatabase: () => database,
   initializeFirebase: () async {},
   initializeSupabase: () async {},
@@ -1133,6 +1228,7 @@ AppBootstrap _accountBootstrap(
   guestSessionService: _OfflineGuest(),
   bindGuestOwnership: true,
   accountGatewayFactory: factory,
+  accountDeletionJournalFactory: deletionJournalFactory,
 );
 
 final class _OfflineGuest implements GuestSessionService {
@@ -1156,6 +1252,7 @@ final class _StartupGateway implements AccountGateway {
   _StartupGateway(this.session);
   AccountSession? session;
   Object? readFailure;
+  AccountException? reloadFailure;
   int signOutCalls = 0;
   @override
   AccountSession? get currentSession {
@@ -1167,6 +1264,12 @@ final class _StartupGateway implements AccountGateway {
   Future<void> signOut() async {
     signOutCalls++;
     session = null;
+  }
+
+  @override
+  Future<AccountSession> reload() async {
+    if (reloadFailure case final error?) throw error;
+    return session!;
   }
 
   @override

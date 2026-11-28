@@ -45,7 +45,7 @@ final class DriftLocalAccountDeletionGateway
         cloudReceipt: cloudReceipt,
       );
     }
-    final newGuestOwnerId = _replacementGuestOwnerId(cloudReceipt);
+    final newGuestOwnerId = replacementGuestOwnerId(cloudReceipt);
     if (newGuestOwnerId == owner) {
       throw AccountDeletionException(
         AccountDeletionFailureCode.invalidCloudReceipt,
@@ -179,6 +179,19 @@ final class DriftLocalAccountDeletionGateway
     });
   }
 
+  static bool isReplacementGuestOwnerId(String ownerId) =>
+      RegExp(r'^local:deleted:[a-f0-9]{64}$').hasMatch(ownerId);
+
+  static String replacementGuestOwnerId(CloudDeletionReceipt receipt) {
+    final operation = jsonEncode([
+      receipt.ownerId,
+      receipt.firebaseUid,
+      receipt.idempotencyKey,
+      receipt.receiptId,
+    ]);
+    return 'local:deleted:${sha256.convert(utf8.encode(operation))}';
+  }
+
   DateTime _now() {
     final value = nowUtc();
     if (!value.isUtc ||
@@ -199,14 +212,4 @@ final class DriftLocalAccountDeletionGateway
       completer.complete();
     }
   }
-}
-
-String _replacementGuestOwnerId(CloudDeletionReceipt receipt) {
-  final operation = jsonEncode([
-    receipt.ownerId,
-    receipt.firebaseUid,
-    receipt.idempotencyKey,
-    receipt.receiptId,
-  ]);
-  return 'local:deleted:${sha256.convert(utf8.encode(operation))}';
 }

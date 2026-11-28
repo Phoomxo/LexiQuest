@@ -136,6 +136,10 @@ final class FirebaseAccountGateway
     } on AccountException {
       rethrow;
     } on FirebaseAuthException catch (error) {
+      // Android can surface a rejected refresh as a generic Firebase error.
+      if (error.message?.contains('INVALID_REFRESH_TOKEN') ?? false) {
+        throw const AccountException(AccountFailureCode.invalidCredential);
+      }
       throw AccountException(_map(error.code));
     }
   }
@@ -258,6 +262,9 @@ final class FirebaseAccountGateway
     'credential-already-in-use' => AccountFailureCode.emailInUse,
     'wrong-password' ||
     'invalid-credential' ||
+    'invalid-refresh-token' ||
+    'invalid-user-token' ||
+    'user-token-expired' ||
     'user-not-found' => AccountFailureCode.invalidCredential,
     'user-disabled' => AccountFailureCode.userDisabled,
     'too-many-requests' => AccountFailureCode.tooManyRequests,

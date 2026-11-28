@@ -1,0 +1,49 @@
+{
+  "dataClassification": "synthetic",
+  "android": {
+    "avd": "LexiQuest_MediaReview_API35",
+    "api": 35,
+    "profile": 11,
+    "versionCode": 54,
+    "apkSha256": "23845caf9a1fea951ca1fb9b9ba8bfbafd5375ba45d5c8ef2db659cc1565c1e6"
+  },
+  "build": {
+    "checkoutBase": "1ac08c848d9b0f86ed8802ceacaf25dbdb9a4e48",
+    "dirtyBuild": true,
+    "cloudSync": true,
+    "accountDeletion": true,
+    "firebaseEmulators": true
+  },
+  "v53Upgrade": {
+    "retainedV53Guest": true,
+    "discardedV53Uid": true,
+    "returnedToLogin": true
+  },
+  "freshV54Account": {
+    "syncedCategoryCount": 1,
+    "syncedWordCount": 1
+  },
+  "v54DeletionAndRestart": {
+    "returnedToLoginAfterColdRestart": true,
+    "cachedFirebaseUserAfterColdRestart": false,
+    "deletedUidRowsAfterColdRestart": 0,
+    "replacementGuestHeldAcrossRestart": true,
+    "localOwnerScopedTablesChecked": 32,
+    "sqliteQuickCheck": "ok",
+    "firebaseAuthAndFirestoreDeletionIntact": true,
+    "controlBIntact": true
+  },
+  "v54OfflineRestart": {
+    "cachedFirebaseUserPresent": false,
+    "deletedUidRows": 0,
+    "activeOwnerState": "localGuest",
+    "activeOwnerHasFirebaseUid": false,
+    "schema": 27,
+    "sqliteQuickCheck": "ok"
+  },
+  "pngSha256": {
+    "deletion-and-cold-restart.png": "e51cc7abaa07644825493e5015d726b2619daaaa282236b34b89f9636c35ce46",
+    "v53-upgrade-signed-out.png": "b2fd4fcab7d7a7161f526c5e59a62a1b559035c7e1acbe161b5eaf0899357822",
+    "offline-restart-signed-out.png": "5368853d50d7b94d5b30b9f82cc4492abac69e72665c714cc16dc29519ef6286"
+  }
+}

@@ -6,6 +6,11 @@ v32 ใช้บน vivo ได้ตั้งแต่เปิดแอปถ�
 และการยืนยันบริการใน staging ที่ได้รับอนุญาต การอนุมัติ Beta แยกจาก
 การอนุมัติใช้ข้อมูลหรือรับผู้เข้าร่วมวิจัย
 
+**อัปเดต 29 พฤศจิกายน 2026** การลบบัญชีและเปิดแอปใหม่ผ่านบน Android
+Emulator API 35 ด้วย APK v54 และบัญชีสังเคราะห์ ดูผลข้อ 2, 3, 5, 8 และ 9
+สถานะเปิด Beta ยังขึ้นกับผลตรวจระบบ staging และ UAT ตามรายการด้านล่าง
+[หลักฐาน Android v54](evidence/android-v54-account-deletion/README.md)
+
 รุ่นที่ตรวจบนอุปกรณ์คือ source `189fd79d89d38711b9b7bbcf708b0a4c3b1c7bf9`,
 APK 32 SHA-256 `e8e04089e4e2bc821be18bec2714065fe0ff29f66dfc6a01314d6e53d6fa2154`.
 โค้ดรุ่นนี้ผ่าน Flutter 2,268 กรณีทั้ง Windows ในเครื่องและ Linux CI.
@@ -23,7 +28,7 @@ v34 แล้ว ทั้งสองครั้งกลับมาชุด
 [Score semantics](evidence/s7-score-semantics.txt) ·
 [ผลตรวจสิทธิ์กล้อง](evidence/s7-camera-denial.txt)
 
-รุ่นปัจจุบันที่ตรวจในอีมูเลเตอร์ Android API 35 ใช้กล้องเสมือนแบบออฟไลน์
+รอบตรวจเส้นทางหลักบน Android Emulator API 35 ใช้กล้องเสมือนแบบออฟไลน์
 และฟอร์มกรอกเอง บันทึก `mug` ใน A เท่านั้น ฝึกได้ 100% (3/3) แล้วกลับ A
 หลังเปิดใหม่อ่านผลเดิมและคำตอบครบทั้งสามข้อ ส่วน B ยังมีสองคำเดิม
 ช่วงเปิดใหม่ Android แจ้งว่าแอปไม่ตอบสนอง กดรอแล้วเข้าแอปได้
@@ -210,14 +215,14 @@ f20 ทดสอบ bookmark บน v34. f21 ทดสอบ Source Practice แ
 | ข้อ | ผลที่ยืนยันได้ | งานค้างและเจ้าของ |
 | --- | --- | --- |
 | 1 โค้ดและหนี้ทางเทคนิค | อ่าน source/review จนครบ 156 รหัส พบช่องว่างของทางเข้าและสถานะ. Migration ผ่าน independent review. แก้ป้ายถูก/ผิด (16 เทสต์) และการขอสิทธิ์กล้องซ้ำ (71 เทสต์) แล้วตรวจซ้ำบน vivo | ทีม Flutter ปิดทางหลักที่ขาดและปรับขอบช่องค้นหากับปุ่มเพิ่มคำในธีมสว่าง ซึ่งวัดได้ราว 1.3:1 |
-| 2 สถาปัตยกรรมและฐานข้อมูล | สคีมา v11/v12 และอีกสามรูปแบบจาก v25 ผ่านเปิดซ้ำ/เก็บข้อมูลเดิม. ความล้มเหลวก่อน commit ย้อนครบ. มี 38 ตาราง, local export 36 และ cloud deletion 26. owner switch, export, delete, sync และคงใบรับเดิมผ่านด้วยข้อมูลสังเคราะห์ | เก็บขอบเขตการกู้คืนไว้กับรุ่น. ใช้ forward recovery ที่รองรับ v26 เมื่อ migration สำเร็จแล้ว |
-| 3 Security และ compliance | Gitleaks ตรวจ 28 commits ถึงหัว PR `92f7c2ef` แบบปกปิดข้อมูลและไม่พบ leak. Firestore 33 และ Auth 3 ผ่านใน demo emulator. Supabase reset/lint/advisors/storage ผ่านที่ CI. Research start deny-all | OSV พบ advisories ใน lockfiles เดิม และ npm audit พบ 18 รายการ ได้แก่ high 7, moderate 10, low 1. ทีม security/backend ต้องทวน runtime reachability และแก้ dependency ตามผลจริงก่อน Beta |
+| 2 สถาปัตยกรรมและฐานข้อมูล | สคีมา v11/v12 และอีกสามรูปแบบจาก v25 ผ่านเปิดซ้ำและเก็บข้อมูลเดิม. v54 ใช้ SQLite v27 และ `quick_check` ผ่าน. ตรวจ 32 ตารางที่มี `owner_id` หลังเปิดแอปใหม่และไม่พบข้อมูลของ owner ที่ลบ. การอัปเกรดจาก v53 ล้าง UID ค้างและเก็บ owner ผู้เยี่ยมชมเดิม. [ผล Android](evidence/android-v54-account-deletion/evidence.json) | เก็บขอบเขตการกู้คืนไว้กับรุ่น. ใช้ forward recovery ที่รองรับ v26 เมื่อ migration สำเร็จแล้ว |
+| 3 Security และ compliance | Gitleaks ตรวจ 28 commits ถึงหัว PR `92f7c2ef` แบบปกปิดข้อมูลและไม่พบ leak. Firestore 33 และ Auth 3 ผ่านใน demo emulator. Supabase reset/lint/advisors/storage ผ่านที่ CI. Research start deny-all. ใน v54 ลบบัญชีสังเคราะห์ A แล้วบัญชีควบคุม B ยังลงชื่อเข้าใช้ได้และเอกสารของ B ยังอยู่. [ผลแยกบัญชี](evidence/android-v54-account-deletion/evidence.json) | OSV พบ advisories ใน lockfiles เดิม และ npm audit พบ 18 รายการ ได้แก่ high 7, moderate 10, low 1. ทีม security/backend ต้องทวน runtime reachability และแก้ dependency ตามผลจริงก่อน Beta |
 | 4 UX, design system และ edge cases | ภาพคู่เดิมใช้สถานะตรงกันบน Android emulator. vivo v32 ตรวจไทย 200% และกด Score Back หลังเลื่อน. v33 รักษาชุด A ในแนวนอนและส่งป้ายถูก/ผิดใน semantics. v34 กดปฏิเสธกล้องครั้งเดียวแล้วกลับ A ได้ | ผู้ทดสอบมือถือเทียบแบบในสถานะเดียวกันรอบใหม่ ตรวจแนวนอนทั้งเส้นทาง และฟัง TalkBack จบรอบ โดยตรวจเสียงสถานะคำตอบและโฟกัสหลังย้อน |
-| 5 Backend และ API | CPU suites ตรวจ bearer, owner scope, request length, timeout/retry, safe errors และ readiness แบบ local. Auth และ deletion ใช้ fixture สังเคราะห์ | ผู้ดูแล staging ตรวจ provider, App Check, quotas, budget alerts, kill switch และหลาย replica ในโครงการที่อนุญาต. Readiness ของ AI ตรวจ configuration |
+| 5 Backend และ API | CPU suites ตรวจ bearer, owner scope, request length, timeout/retry, safe errors และ readiness แบบ local. APK v54 ลบบัญชีสังเคราะห์ผ่าน FastAPI และ Firebase Emulator. FastAPI ตอบ HTTP 200. Auth ปฏิเสธการเข้าสู่ระบบซ้ำและ Firestore เหลือ 0 เอกสารของบัญชีที่ลบ. [ผลทดสอบ v54](evidence/android-v54-account-deletion/README.md) | ผู้ดูแล staging ตรวจ provider, App Check, quotas, budget alerts, kill switch และหลาย replica ในโครงการที่อนุญาต. การลบบัญชีใน staging ต้องใช้ตัวปรับเชื่อมที่ได้รับอนุญาต |
 | 6 Performance และ load | vivo v32 เปิด process-cold 5 รอบ Activity median 606 ms ช่วง 524–621 ms ทุกครั้งพบ Home และ Library A4/B0. PSS Home 141,421–147,543 KiB และ Library 125,826–129,843 KiB. API test ภายในโปรเซสมี 600 requests ที่ concurrency 1/2/4 และไม่มี error | ทีม performance เก็บ first interactive frame, รายการใหญ่, memory แบบหลายช่วงและ latency จริงใน staging. Library 2,394–2,912 ms รวม ADB และรอ UI dump. ขาด baseline อุปกรณ์/ข้อมูลเดียวกัน จึงยังเทียบ budget ไม่ได้ |
 | 7 Analytics | ตรวจ EventEnvelopeV2, consent และ no-research tests ในแอป รวมการพัก outbox ของข้อมูลเดิม. ทดสอบสังเคราะห์ในเครื่อง | ผู้ดูแล staging ต้องยืนยัน synthetic events ถึง dashboard ให้ถูก dataset และ alert ทำงานก่อนนับ operational analytics ว่าพร้อม. การทดลองผลวิจัยต้องมี authority ต่างหาก |
-| 8 Functional, automated และ acceptance | v32 พักแล้วกลับข้อ 2 หลังเริ่มโปรเซสใหม่. ทดสอบถ่ายจริง ใช้ฟอร์มกรอกเอง และฝึกถึงผลบน v32 และ v34. ล่าสุด A มี pencil และผล 80% หลังเปิดออฟไลน์ ส่วน B ว่าง | ความแม่นยำของกล้องเป็น `not_checked`. UAT ยังไม่มีผู้ใช้สังเกตจริง. ใช้โจทย์ด้านล่างเมื่อผู้ประสานงานจัดรอบได้ |
-| 9 CI/CD, environments และ release | APK ลงนามด้วยใบรับรองเดิมและแฮชติดตั้งตรง. exact-head CI ผูกกับหลักฐานแต่ละรุ่น. สัญญา field-release ผ่าน 68 และ signing ผ่าน 56. Cloud sync ปิดใน APK และ Research deny-all | ผู้ดูแล release ต้องทดสอบ package/feedback/stop-switch ใน staging ที่ได้รับอนุญาต. v31 กู้ได้หลัง v30 ล้มก่อน commit. ห้ามนำคู่มือย้อน v7 มาใช้กับฐานที่ย้าย v26 สำเร็จแล้ว |
+| 8 Functional, automated และ acceptance | v32 พักแล้วกลับข้อ 2 หลังเริ่มโปรเซสใหม่. v32 และ v34 ทดสอบถ่ายจริงและฝึกถึงผล. v54 ผ่านการบันทึกสำเนา ลบบัญชี ปิดโปรเซส และกลับหน้าเข้าสู่ระบบทั้งออนไลน์และออฟไลน์. Firebase Auth cache ว่างและ Drift มี UID เดิม 0 แถว. [ภาพหลังเปิดแอปใหม่](evidence/android-v54-account-deletion/deletion-and-cold-restart.png) | ความแม่นยำของกล้องเป็น `not_checked`. UAT ยังไม่มีผู้ใช้สังเกตจริง. ใช้โจทย์ด้านล่างเมื่อผู้ประสานงานจัดรอบได้ |
+| 9 CI/CD, environments และ release | สัญญา field-release ผ่าน 68 และ signing ผ่าน 56 ในรอบเดิม. SHA-256 ของ v54 ตรงกับ APK ที่ติดตั้งบน Android API 35. เปิด Cloud Sync และ Account Deletion สำหรับ Firebase Emulator ใน Debug APK รอบนี้. [ข้อมูล APK](evidence/android-v54-account-deletion/evidence.json) | ผู้ดูแล release ต้องทดสอบ package/feedback/stop-switch ใน staging ที่ได้รับอนุญาตและผูกผล CI กับ commit ที่ใช้ส่งมอบ |
 
 [แผนตรวจรับ](execution.md#pre-beta-completion-criteria-for-this-goal) ·
 [สถาปัตยกรรม](README.md) ·

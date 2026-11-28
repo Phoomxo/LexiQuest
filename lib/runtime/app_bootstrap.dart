@@ -26,6 +26,7 @@ import '../features/account/data/firebase_account_gateway.dart';
 import '../features/account/data/google_sign_in_credential_source.dart';
 import '../features/account/domain/account_contracts.dart';
 import '../features/account_deletion/application/account_deletion_use_cases.dart';
+import '../features/account_deletion/domain/account_deletion_contracts.dart';
 import '../features/account_deletion/data/drift_account_snapshot.dart';
 import '../features/account_deletion/data/drift_full_account_exporter.dart';
 import '../features/account_deletion/data/drift_local_account_deletion_gateway.dart';
@@ -102,6 +103,8 @@ typedef AppConfigLoader = AppConfig Function();
 typedef AppDatabaseFactory = AppDatabase Function();
 typedef SyncGatewayFactory = SyncGateway Function();
 typedef AccountGatewayFactory = AccountGateway Function();
+typedef AccountDeletionJournalFactory =
+    Future<AccountDeletionJournal> Function();
 typedef QuestAnswerCatalogFactory =
     Future<TrustedQuestAnswerCatalog> Function(AppDatabase database);
 
@@ -184,6 +187,7 @@ final class AppBootstrap {
     this.accountGatewayFactory,
     this.cloudSyncEnabled = true,
     this.accountDeletionEnabled = false,
+    this.accountDeletionJournalFactory,
     this.readGeminiSession,
     this.watchGeminiSessions,
     this.geminiSettingsStoreFactory,
@@ -218,6 +222,10 @@ final class AppBootstrap {
       ),
       cloudSyncEnabled: cloudSyncEnabledForBuild,
       accountDeletionEnabled: _accountDeletionEnabled,
+      accountDeletionJournalFactory: () async =>
+          SharedPreferencesAccountDeletionJournal(
+            await SharedPreferences.getInstance(),
+          ),
       readGeminiSession: () =>
           _geminiAuthSession(runtimeFirebaseAuth.currentUser),
       watchGeminiSessions: () =>
@@ -237,6 +245,7 @@ final class AppBootstrap {
   final AccountGatewayFactory? accountGatewayFactory;
   final bool cloudSyncEnabled;
   final bool accountDeletionEnabled;
+  final AccountDeletionJournalFactory? accountDeletionJournalFactory;
   final AccountSession? Function()? readGeminiSession;
   final Stream<AccountSession?> Function()? watchGeminiSessions;
   final GeminiSettingsStore Function()? geminiSettingsStoreFactory;
@@ -264,9 +273,16 @@ final class AppBootstrap {
       generateOwnerId: idGenerator.v4,
     );
     final upgradeGuestOwner = UpgradeGuestOwner(ownerUpgrades);
+    final config = _loadConfig();
+    const exportStore = FileSelectorExportStore();
+    final geminiHttpClient = http.Client();
+    final geminiStore =
+        geminiSettingsStoreFactory?.call() ??
+        SecureGeminiSettingsStore.production();
     var firebase = await _availability(initializeFirebase);
     final createAccountGateway = accountGatewayFactory;
     AccountUseCases? account;
+    AccountDeletionUseCases? accountDeletion;
     if (firebase == RuntimeAvailability.ready && createAccountGateway != null) {
       try {
         final candidate = AccountUseCases(
@@ -274,8 +290,22 @@ final class AppBootstrap {
           owners: localOwners,
           upgradeGuestOwner: upgradeGuestOwner,
         );
+        final journal = await accountDeletionJournalFactory?.call();
+        final deletion = _configureAccountDeletion(
+          config: config,
+          account: candidate,
+          database: database,
+          owners: localOwners,
+          exportStore: exportStore,
+          geminiStore: geminiStore,
+          client: geminiHttpClient,
+          journal: journal,
+        );
+        await _recoverDeletedSession(candidate, localOwners, journal, deletion);
+        await _checkRestoredDeletionGuest(candidate, localOwners);
         await candidate.reconcileLocalOwner();
         account = candidate;
+        accountDeletion = deletion;
       } catch (_) {
         firebase = RuntimeAvailability.unavailable;
       }
@@ -306,7 +336,6 @@ final class AppBootstrap {
     if (reminders != null) {
       unawaited(reminders.reconcile().catchError((Object _) {}));
     }
-    final config = _loadConfig();
     final syncStore = DriftSyncStore(database);
     SyncEngine? syncEngine;
     SyncTrigger? syncTrigger;
@@ -456,7 +485,6 @@ final class AppBootstrap {
       nowUtc: () => DateTime.now().toUtc(),
       onLocalMutation: notifyLocalMutation,
     );
-    const exportStore = FileSelectorExportStore();
     final exports = ExportUseCases(
       owners: localOwners,
       reader: DriftExportReader(database),
@@ -498,19 +526,6 @@ final class AppBootstrap {
     );
     final speechPractice = SpeechPracticeUseCases(
       PluginSpeechRecognitionGateway(),
-    );
-    final geminiHttpClient = http.Client();
-    final geminiStore =
-        geminiSettingsStoreFactory?.call() ??
-        SecureGeminiSettingsStore.production();
-    final accountDeletion = await _configureAccountDeletion(
-      config: config,
-      account: account,
-      database: database,
-      owners: localOwners,
-      exportStore: exportStore,
-      geminiStore: geminiStore,
-      client: geminiHttpClient,
     );
     final geminiOwnerQuery = database.select(database.localOwners)
       ..where((row) => row.isActive.equals(true));
@@ -680,26 +695,86 @@ final class AppBootstrap {
     );
   }
 
-  Future<AccountDeletionUseCases?> _configureAccountDeletion({
+  Future<void> _recoverDeletedSession(
+    AccountUseCases account,
+    DriftLocalOwnerRepository owners,
+    AccountDeletionJournal? journal,
+    AccountDeletionUseCases? deletion,
+  ) async {
+    final entry = await journal?.load();
+    if (entry == null) return;
+    final receipt = entry.cloudReceipt;
+    final owner = await owners.getOrCreateActiveOwner();
+    final guestId = DriftLocalAccountDeletionGateway.replacementGuestOwnerId(
+      receipt,
+    );
+    if (owner.id != receipt.ownerId &&
+        owner.id != guestId &&
+        account.currentSession?.uid != receipt.firebaseUid) {
+      return;
+    }
+
+    // Older clients could bind the deleted UID to the replacement guest.
+    await owners.clearActiveFirebaseBinding(
+      ownerId: guestId,
+      firebaseUid: receipt.firebaseUid,
+    );
+    if (deletion != null) {
+      await deletion.resumePendingDeletion();
+    } else {
+      await account.clearDeletedSession(receipt.firebaseUid);
+      if (entry.localReceipt == null) {
+        throw const AccountDeletionException(
+          AccountDeletionFailureCode.unavailable,
+        );
+      }
+    }
+  }
+
+  Future<void> _checkRestoredDeletionGuest(
+    AccountUseCases account,
+    DriftLocalOwnerRepository owners,
+  ) async {
+    final session = account.currentSession;
+    if (session == null) return;
+    final owner = await owners.getOrCreateActiveOwner();
+    if (!DriftLocalAccountDeletionGateway.isReplacementGuestOwnerId(owner.id) ||
+        (owner.firebaseUid != null && owner.firebaseUid != session.uid)) {
+      return;
+    }
+
+    // Completed journals were cleared by older builds even with a cached UID.
+    try {
+      await account.gateway.reload();
+    } on AccountException catch (error) {
+      if (error.code != AccountFailureCode.invalidCredential) rethrow;
+      await account.clearDeletedSession(session.uid);
+      await owners.clearActiveFirebaseBinding(
+        ownerId: owner.id,
+        firebaseUid: session.uid,
+      );
+    }
+  }
+
+  AccountDeletionUseCases? _configureAccountDeletion({
     required AppConfig? config,
-    required AccountUseCases? account,
+    required AccountUseCases account,
     required AppDatabase database,
     required DriftLocalOwnerRepository owners,
     required FileSelectorExportStore exportStore,
     required GeminiSettingsStore geminiStore,
     required http.Client client,
-  }) async {
+    required AccountDeletionJournal? journal,
+  }) {
     if (!accountDeletionEnabled ||
         config == null ||
-        account == null ||
+        journal == null ||
         geminiStore is! SecureGeminiSettingsStore) {
       return null;
     }
 
-    final SharedPreferences preferences;
     final FirebaseAuth auth;
     try {
-      preferences = await SharedPreferences.getInstance();
       auth = runtimeFirebaseAuth;
     } on Object {
       return null;
@@ -711,6 +786,7 @@ final class AppBootstrap {
       enabled: true,
       owners: owners,
       currentSession: () => account.currentSession,
+      clearSession: account.clearDeletedSession,
       exporter: DriftFullAccountExporter(
         owners: owners,
         snapshots: DriftAccountSnapshotBuilder(database, nowUtc: nowUtc),
@@ -746,7 +822,7 @@ final class AppBootstrap {
           );
         },
       ),
-      journal: SharedPreferencesAccountDeletionJournal(preferences),
+      journal: journal,
       nowUtc: nowUtc,
     );
   }
